@@ -68,7 +68,7 @@ The **Playback** card on the **Settings** tab has **Allow players to download vi
 
 ## strm files from other tools
 
-The settings in the **Other tools' strm** card (其他工具產生的 strm), under **Other strm** (其他 strm) on the **Settings** tab, only matter when the strm contents were not written by Mi302 (for example alist URLs or local paths). Click **Save settings** (儲存設定) at the bottom of the page after changing them.
+The settings in the **Other tools' strm** card (其他工具產生的 strm), under **Other strm** (其他 strm) on the **Settings** tab, only matter when the strm contents were not written by Mi302 (for example alist URLs or local paths). **Resolve upstream redirects on the server** is saved as soon as it is switched; for the other fields, click **Save settings** (儲存設定) at the bottom of the page after changing them.
 
 **Path rules** (路徑替換, `redirect.path_rules`): one rule per line, written as `old prefix => new prefix`. The strm content is rewritten before anything else happens.
 
@@ -169,7 +169,7 @@ Set it to the reverse proxy's public address (a sub-path works, for example `htt
 
 ## WebDAV
 
-If you would rather not create strm files, or a player does not support Emby, it can browse 115 directly over WebDAV. Turn it on under **WebDAV** on the **Settings** tab (設定); it takes effect as soon as you save.
+If you would rather not create strm files, or a player does not support Emby, it can browse 115 directly over WebDAV. Turn it on under **WebDAV** on the **Settings** tab (設定); the switch is saved and takes effect as soon as it is switched.
 
 - **Read only**: browsing and playing. Deleting, renaming, uploading and creating folders are refused.
 - **Playback** works like strm: Mi302 fetches the 115 direct link with the player's own User-Agent and redirects with a 302. Video never passes through Mi302.
@@ -189,7 +189,7 @@ From outside your network, go through an HTTPS reverse proxy: HTTP Basic only en
 
 **Testing**: at the bottom of the WebDAV tab, enter a Mi302 user name and password and click **Test WebDAV** (測試 WebDAV). It connects to `/dav/` from the address you opened the admin page with (so a reverse proxy is tested too), then checks that each exposed 115 folder can be read, and tells apart: not turned on, wrong user name or password, not an administrator while **Administrators only** is on, a response that did not come from Mi302 (the reverse proxy does not forward `/dav/` or blocks PROPFIND), and a folder missing on 115. It tests the saved settings.
 
-Setting the exposed folder to `/` (the whole of 115) without **Administrators only** asks for confirmation when you click **Save settings** (儲存設定): every Mi302 user will be able to see and play every file on the drive.
+Exposing `/` (the whole of 115) without **Administrators only** asks for confirmation, whether you set the folder to `/` and click **Save settings** (儲存設定), or turn on **Enable WebDAV** (開啟 WebDAV) or turn off **Administrators only** while the folder is `/`: every Mi302 user will be able to see and play every file on the drive.
 
 ## Players
 

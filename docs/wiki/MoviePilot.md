@@ -264,7 +264,7 @@ Installing (MoviePilot V3), either way:
 1. Make the `moviepilot-plugin` folder visible to MoviePilot. On the same machine as Mi302 it is `moviepilot-plugin` inside the Mi302 install directory, for example `/root/Mi302/moviepilot-plugin`; otherwise copy the folder over.
 2. Add `PLUGIN_LOCAL_REPO_PATHS=/root/Mi302/moviepilot-plugin` (your path) to `app.env` in MoviePilot's config directory and restart MoviePilot. The path must exist, or MoviePilot fails to load any plugin at start-up.
 3. **Mi302 整理助手** appears in MoviePilot's plugin market. Install it, turn on **Enable** (啟用) and save.
-4. Keep **Use MoviePilot's Mi302 Organizer plugin for names and renames** (用 MoviePilot 的「Mi302 整理助手」外掛算名字、改名) on the **Organise 115** card (on by default). Previews of rename-only folders then say so (只需要改名…).
+4. Keep **Use MoviePilot's Mi302 Organizer plugin for names and renames** (用 MoviePilot 的「Mi302 整理助手」外掛算名字、改名) on, in the collapsed **Organise options** section (整理的選項) of the **Organise 115** card (on by default). Previews of rename-only folders then say so (只需要改名…).
 
 When an update of Mi302 brings a new plugin version, update or reinstall it from MoviePilot's plugin market (for example only 1.1.0 works out names; until it is updated Mi302 keeps using MoviePilot's organise preview). From 1.2.0 the plugin first checks that this MoviePilot version still has the internal functions it uses to work out names (a MoviePilot update may remove them); if any is missing it does not work out names, Mi302 falls back to the organise preview, and the preview notes say the plugin does not match this MoviePilot version (MoviePilot's log lists what is missing).
 

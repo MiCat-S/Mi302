@@ -55,6 +55,10 @@ p,.field>small,.switch .lbl small{text-wrap:pretty}  /* 最後一行別只剩一
 b,strong{font-weight:600}
 code{font:var(--fs-sm) var(--mono);background:var(--panel2);border:1px solid var(--line);padding:1px 6px;border-radius:6px;word-break:break-all}
 .hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}  /* 只給讀屏器 */
+.skip{position:fixed;left:12px;top:-64px;z-index:60;padding:10px 16px;border-radius:var(--r-sm);background:var(--accent-fill);color:#fff;font-weight:600}.skip:focus{top:12px}  /* 鍵盤第一下：跳過側欄 */
+h1[tabindex="-1"]:focus{box-shadow:none}
+input[aria-invalid=true],input[aria-invalid=true]:focus{border-color:var(--danger)}input[aria-invalid=true]:focus{box-shadow:0 0 0 3.5px var(--danger-soft)}  /* 沒填好的欄位：游標移過去也還是紅框 */
 .hint{color:var(--muted);font-size:var(--fs-sm)}
 /* 說明文字不跟著卡片拉到整個寬度，一行太長眼睛找不到下一行 */
 p.hint:not(.row),.hint>p,.field>small,.switch .lbl{max-width:var(--measure)}
@@ -121,7 +125,8 @@ textarea{resize:vertical;font-family:var(--mono);font-size:var(--fs-sm)}
 @media (max-width:520px){#dupSelInfo{flex-basis:100%}}  /* 窄螢幕上勾了幾個自己一行，不擠成一條 */
 .seg{display:inline-flex;background:var(--seg);border-radius:10px;padding:2px;gap:2px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;padding:5px 14px;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--fg);border-radius:8px;cursor:pointer;white-space:nowrap;transition:background .15s,box-shadow .15s}
-@media (max-width:420px){.subtabs button{padding:7px}}
+/* 窄螢幕上頁內分頁不折成兩行（會有一個孤零零掉到第二行），改成左右滑；選中的那個捲到中間 */
+@media (max-width:640px){.subtabs{display:inline-flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.subtabs::-webkit-scrollbar{display:none}.subtabs button{flex:none}}
 @media (max-width:640px){input,select,textarea,.li .main select.sm,.li .main input.sm{font-size:16px}}  /* 小於 16px 時 iPhone 一點輸入框就放大整頁 */  /* 窄螢幕上分頁按鈕窄一點，360 寬的手機也排得下一行 */
 .seg button:not(.on):hover{background:var(--seg)}
 .seg button:active,.side nav a:active{opacity:.7}
@@ -204,7 +209,7 @@ main{min-width:0;padding:32px 40px 80px}
 .node[data-st=off] .dot,.node[data-st=wait] .dot{opacity:.45}
 .node[data-st=busy] .dot{animation:pulse 1.2s ease-in-out infinite alternate}
 @keyframes pulse{to{opacity:.35}}
-@media (pointer:coarse){.node>.btn{min-height:44px;padding-inline:16px}}  /* 概覽上最常按的就是這幾顆，手指要好按 */
+@media (pointer:coarse){.btn,.seg button{min-height:44px}.btn.icon{min-width:44px}}  /* 手指按的按鈕至少 44 高 */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--panel2);border-radius:10px;padding:8px 12px;min-width:76px}
 .chip .n{font-weight:600;font-size:var(--fs-lg);letter-spacing:-.012em}.chip .l{color:var(--muted);font-size:var(--fs-xs)}
@@ -230,6 +235,8 @@ main{min-width:0;padding:32px 40px 80px}
 .notice.stack{padding:var(--gap)}  /* 當成小表單框（新增同步任務）時，內距和裡面的欄位間距一樣 */
 .notice.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .notice.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
+/* 前提沒滿足（還沒登入 115、還沒設定 MoviePilot）的卡片：只留說明（.gk）和「去登入／去設定」，其餘控制項收起來，免得按了才失敗 */
+.card.gated .card-b>:not(.gk),.card.gated .card-h>:not(h2),.card.gated .card-f{display:none}
 details.more>summary{cursor:pointer;color:var(--muted);font-size:var(--fs-sm);list-style:none;display:inline-flex;align-items:center;gap:6px}
 details.more>summary:hover{color:var(--fg)}
 details.more>summary::before{content:"›";display:inline-block;transition:transform .15s;font-size:16px}
@@ -288,9 +295,14 @@ dialog.wide{width:min(720px,calc(100vw - 32px))}
 .lg.WARNING .lv{color:var(--warn)}
 .lg.ERROR,.lg.CRITICAL{background:var(--danger-soft)}.lg.ERROR .lv,.lg.CRITICAL .lv{color:var(--danger)}
 .lg.DEBUG .m{color:var(--muted)}
-.ogacts{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}.ogacts .btn{justify-content:center}  /* 整理每一列右邊：預覽、整理、刪除，直排不佔寬度 */
+.ogacts{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}.ogacts .btn{justify-content:center}
+/* 每一列的「⋯」：先不整理、不看了、刪除收在這裡 */
+.rowmenu{position:relative;align-self:center}.rowmenu>summary{list-style:none}.rowmenu>summary::-webkit-details-marker{display:none}
+.rowmenu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:9em;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.rowmenu .menu .btn{justify-content:flex-start}  /* 整理每一列右邊：預覽、整理、刪除，直排不佔寬度 */
 #mText{white-space:pre-line;overflow-wrap:anywhere;min-width:0}  /* 確認框裡的長網址、長路徑要換行，不能撐出橫向捲動 */
 .savebar.wrap{flex-wrap:wrap}#ogSel,#ogBatchBar{flex:1 1 240px}#ogBatchBar .meter{margin-bottom:6px}  /* 窄螢幕上說明自己一行，按鈕排在下面 */
+.savebar.clean{display:none}
 .savebar{position:sticky;bottom:16px;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 12px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.12);margin-top:8px}
 
 /* 登入 */
@@ -340,6 +352,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
   #toasts{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .card-h{padding-block:12px}  /* 單欄時卡片不並排，不必對齊高度；標題和按鈕常分成兩行，上下要留空 */
   .grid2{grid-template-columns:1fr}
+  .logs{height:auto;min-height:0;overflow:visible}  /* 手機上日誌跟著頁面捲，不在頁面裡再套一層捲動 */
   .pipe{grid-template-columns:minmax(0,1fr)}  /* 窄螢幕上五步改成直的，一步一列 */
   .node+.node{border-left:0;border-top:1px solid var(--line)}
   .node+.node::before{left:25px;top:-6px;transform:rotate(135deg)}
@@ -418,6 +431,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
 </div>
 
 <div id="main" class="app hidden">
+  <a class="skip" href="#" data-act="skip">跳到內容</a>
   <aside class="side">
     <div class="brand"><svg><use href="#i-logo"/></svg><div><b>Mi302</b><small id="srvName"></small></div></div>
     <nav aria-label="主導覽">
@@ -490,7 +504,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
               <select id="miOrder" onchange="saveMiPrefs(); loadMiTitles(1)"><option value="added">最近加入的先做</option><option value="year_desc">年份新的先做</option><option value="year_asc">年份舊的先做</option><option value="rating">評分高的先做</option><option value="name">照片名</option></select>
               <span class="hint">這次最多</span><input class="w6" id="miLimit" type="number" min="0" value="100" oninput="saveMiPrefs(); miSummary(); queueRetarget()"><span class="hint">支（0 = 全部）</span>
               <button class="btn primary" id="miBtn" onclick="probeMI()">開始提取</button></div>
-            <p class="notice" id="miWhy" hidden></p>
+            <p class="notice row wrap hidden" id="miWhy"></p>
             <p class="hint" id="miSum"></p>
             <div id="miTitles" class="list"></div>
           </div>
@@ -572,6 +586,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
               <label class="field"><span>115 目錄</span><div class="inline"><input id="remote" type="text" placeholder="例如 /影視/電影"><button class="btn" onclick="pick115()">瀏覽</button></div></label>
               <label class="field"><span>放到本機資料夾</span><div class="inline"><input id="local" type="text" placeholder="例如 /media/movies/115"><button class="btn" onclick="pickLocal('local')">瀏覽</button></div></label>
             </div>
+            <p id="taskMsg" class="notice hidden" role="alert"></p>
             <div class="row wrap"><button class="btn primary" onclick="addTask()"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>新增任務</button>
               <span class="hint" style="flex:1 1 260px">目錄結構不變。本機資料夾要在某個媒體庫裡，建議用子資料夾，例如 …/movies/115。</span></div>
           </div>
@@ -599,13 +614,13 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
             <label class="field"><span>略過小於這個大小的影片（MB）</span><input type="number" min="0" data-key="p115.strm.min_size_mb"><small>例如 50 可略過預告片</small></label>
             <label class="field"><span>每列一個 115 目錄前等待的秒數</span><input type="number" step="0.1" min="0" data-key="p115.strm.request_delay"><small>太快可能被 115 限制</small></label>
           </div>
-          <label class="switch"><input type="checkbox" data-key="p115.strm.download_metadata"><span class="track"></span><span class="lbl">一併下載 115 上的 nfo、海報、字幕</span></label>
-          <label class="switch"><input type="checkbox" data-key="p115.strm.delete_stale"><span class="track"></span><span class="lbl">跟著刪<small>115 上刪掉或移出同步目錄的影片，本機的 strm 和刮削資料也跟著刪</small></span></label>
-          <label class="switch"><input type="checkbox" data-key="p115.strm.scan_after_sync"><span class="track"></span><span class="lbl">同步完自動重新掃描媒體庫</span></label>
+          <label class="switch"><input type="checkbox" data-key="p115.strm.download_metadata" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">一併下載 115 上的 nfo、海報、字幕</span></label>
+          <label class="switch"><input type="checkbox" data-key="p115.strm.delete_stale" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">跟著刪<small>115 上刪掉或移出同步目錄的影片，本機的 strm 和刮削資料也跟著刪</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="p115.strm.scan_after_sync" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">同步完自動重新掃描媒體庫</span></label>
           <label class="field"><span>strm 裡的伺服器網址</span><input type="text" data-key="p115.strm.base_url" placeholder="例如 https://emby.example.com"><small>留空 = 自動使用你開這個網頁的網址。放在反向代理後面時填對外的網址。儲存後，現有的 strm 會在背景一起改成新網址（只改本機檔案，不連 115）。</small></label>
           <div class="row wrap gap6"><span class="hint grow">現在 strm 裡的網址：<code id="base"></code></span><button class="btn sm" onclick="rewriteStrm()">把現有 strm 改成這個網址</button></div>
           <p class="hint" id="rewriteStat" hidden></p>
-          <label class="switch"><input type="checkbox" data-key="p115.strm.include_name"><span class="track"></span><span class="lbl">strm 網址後附上原檔名<small>方便人工辨識，伺服器會忽略這一段；儲存後現有的 strm 會一起改</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="p115.strm.include_name" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">strm 網址後附上原檔名<small>方便人工辨識，伺服器會忽略這一段；儲存後現有的 strm 會一起改</small></span></label>
         </div>
         <div class="card-f"><button class="btn primary" onclick="saveFields($('syncOpts'))">儲存同步選項</button><span class="hint t-warn js-dirty" aria-live="polite"></span></div>
       </div>
@@ -613,14 +628,15 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="olCard" data-sub="offline" role="tabpanel">
         <div class="card-h"><h2>離線下載</h2><span class="hint" id="olQuota"></span></div>
         <div class="card-b stack">
-          <p class="hint">把磁力、ed2k、http 連結交給 115 下載到網盤（115 的「雲下載」），不經過這台機器。存到同步目錄裡的，下載完下一次增量同步就會產生 strm；存到其他地方的，可以到「瀏覽 115」整理。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#離線下載" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">把磁力、ed2k、http 連結交給 115 下載到網盤（115 的「雲下載」），不經過這台機器。存到同步目錄裡的，下載完下一次增量同步就會產生 strm；存到其他地方的，可以到「瀏覽 115」整理。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#離線下載" target="_blank" rel="noopener">說明</a></p>
+          <div class="js-gate gk"></div>
           <label class="field"><span>連結</span><textarea id="olUrls" rows="4" placeholder="一行一個：magnet:?xt=urn:btih:…、ed2k://|file|…|/、http(s)://…、ftp://…，或只貼 40 位的 info hash"></textarea></label>
           <div class="row wrap gap6"><span class="hint">存到</span><input id="olFolder" type="text" class="grow" placeholder="空白 = 115 預設的「雲下載」資料夾" aria-label="存到的 115 資料夾">
             <button class="btn sm" onclick="olPick()">選擇…</button><button class="btn primary" id="olAdd" onclick="olAdd()">加入下載</button></div>
           <p id="olMsg" class="notice hidden" aria-live="polite"></p>
         </div>
       </div>
-      <div class="card" data-sub="offline" role="tabpanel">
+      <div class="card" id="olTasks" data-sub="offline" role="tabpanel">
         <div class="card-h"><h2>下載任務</h2>
           <div class="row wrap gap6"><button class="btn sm ghost" onclick="loadOffline()"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button>
             <button class="btn sm" onclick="olClear('done')">清除已完成</button><button class="btn sm" onclick="olClear('failed')">清除失敗的</button></div></div>
@@ -630,7 +646,8 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="shCard" data-sub="share" role="tabpanel">
         <div class="card-h"><h2>轉存分享</h2></div>
         <div class="card-b stack">
-          <p class="hint">把別人的 115 分享轉存到自己的 115，每個分享一個子資料夾，再交給 MoviePilot 整理進媒體庫（分享出來的命名五花八門，所以一定經過整理）。要用掃碼登入 115。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#轉存分享" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">把別人的 115 分享轉存到自己的 115，每個分享一個子資料夾，再交給 MoviePilot 整理進媒體庫（分享出來的命名五花八門，所以一定經過整理）。要用掃碼登入 115。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#轉存分享" target="_blank" rel="noopener">說明</a></p>
+          <div class="js-gate gk"></div>
           <label class="field"><span>連結</span><textarea id="shText" rows="4" placeholder="一行一個：https://115.com/s/sw…?password=abcd，或連結後面寫「訪問碼：abcd」"></textarea></label>
           <div><button class="btn" id="shRead" onclick="shRead()">讀取分享</button></div>
           <div id="shList" class="list" onchange="shCheck(event)"></div>
@@ -669,7 +686,8 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="rpCard" data-sub="rapid" role="tabpanel">
         <div class="card-h"><h2>秒傳到 115</h2></div>
         <div class="card-b stack">
-          <p class="hint">阿里雲盤上的檔案，115 上已經有的（有人傳過）直接秒傳到 115，不經過這台機器；115 沒有的不會上傳，只列出來。秒傳完的資料夾加進「整理 115 網盤」，選了「整理到」就交給 MoviePilot 整理。要用掃碼登入 115。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#從阿里雲盤秒傳" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">阿里雲盤上的檔案，115 上已經有的（有人傳過）直接秒傳到 115，不經過這台機器；115 沒有的不會上傳，只列出來。秒傳完的資料夾加進「整理 115 網盤」，選了「整理到」就交給 MoviePilot 整理。要用掃碼登入 115。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#從阿里雲盤秒傳" target="_blank" rel="noopener">說明</a></p>
+          <div class="js-gate gk"></div>
           <div class="row wrap gap6"><span class="hint">來源</span><input id="rpSource" type="text" class="grow" placeholder="阿里雲盤路徑，例如 /資源庫/電視劇/凡人修仙传" aria-label="阿里雲盤上的來源" oninput="rpButtons()">
             <button class="btn sm" onclick="rpPickSource()">選擇…</button></div>
           <label class="switch"><input type="checkbox" id="rpMedia" checked onchange="rpMediaChange()"><span class="track"></span><span class="lbl">只要影片和字幕<small>nfo、圖片這些不傳；記在這個瀏覽器</small></span></label>
@@ -688,11 +706,12 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         </div>
       </div>
 
-      <div class="card" data-sub="recycle" role="tabpanel">
+      <div class="card" id="rbCard" data-sub="recycle" role="tabpanel">
         <div class="card-h"><h2>115 回收站</h2>
           <div class="row"><button class="btn ghost" onclick="loadRecycle(0)"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button><button class="btn danger" id="rbClean" onclick="cleanRecycle()" disabled>清空回收站…</button></div></div>
         <div class="card-b stack">
-          <p class="hint">115 上刪掉的檔案（包括 Mi302 刪重複檔案時送進去的）先留在這裡，在 115 還能還原。清空就永久刪除；只用掃碼登入時要填 115 的安全密鑰。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#115-回收站" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">115 上刪掉的檔案（包括 Mi302 刪重複檔案時送進去的）先留在這裡，在 115 還能還原。清空就永久刪除；只用掃碼登入時要填 115 的安全密鑰。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#115-回收站" target="_blank" rel="noopener">說明</a></p>
+          <div class="js-gate gk"></div>
           <div id="rbInfo"></div>
           <div id="rbList" class="list"></div>
         </div>
@@ -717,7 +736,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="b115Card" data-sub="browse" role="tabpanel">
         <div class="card-h"><h2>瀏覽 115</h2><button class="btn" id="b115Start" onclick="browse115Start()">回到同步目錄</button></div>
         <div class="card-b stack">
-          <p class="hint">看 115 上的資料夾裡有什麼，影片標出在 Mi302 媒體庫裡被認成哪一集或哪部電影。認錯的資料夾按「整理…」加進旁邊的「整理 115 網盤」，先預覽再執行。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#瀏覽-115" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">看 115 上的資料夾裡有什麼，影片標出在 Mi302 媒體庫裡被認成哪一集或哪部電影。認錯的資料夾按「整理…」加進旁邊的「整理 115 網盤」，先預覽再執行。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#瀏覽-115" target="_blank" rel="noopener">說明</a></p>
           <div id="b115Job"></div>
           <div id="b115Crumbs" class="crumbs"></div>
           <div id="b115Bar" class="row wrap hidden"><span class="hint grow" id="b115Info"></span>
@@ -727,7 +746,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
             <span class="hint grow" id="b115Sel" aria-live="polite"></span>
             <button class="btn sm" id="b115OrgSel" onclick="b115OrganizeSelected()" disabled>整理選取的…</button>
             <button class="btn sm danger" id="b115DelSel" onclick="b115DeleteSelected()" disabled>刪除選取的…</button></div>
-          <div id="b115List" class="list"><p class="hint row"><span class="spin"></span>讀取 115…</p></div>
+          <div id="b115List" class="list gk"><p class="hint row"><span class="spin"></span>讀取 115…</p></div>
         </div>
       </div>
 
@@ -735,25 +754,27 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-h"><h2>整理 115 網盤</h2>
           <div class="row wrap gap6"><button class="btn" id="ogCheck" onclick="organizeCheck(false)">問 MoviePilot 檢查</button><button class="btn ghost" id="ogRecheck" onclick="organizeCheck(true)">全部重新檢查</button></div></div>
         <div class="card-b stack">
-          <p class="hint">問 MoviePilot 媒體庫裡每一部劇、每一部電影該叫什麼，和它給的名稱不一樣的、集號不對的列出來，整個資料夾交給它整理（影片、字幕一起搬），先預覽再執行；不要的直接刪。辨識、命名都是 MoviePilot 做的。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#整理-115-網盤" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">問 MoviePilot 媒體庫裡每一部劇、每一部電影該叫什麼，和它給的名稱不一樣的、集號不對的列出來，整個資料夾交給它整理（影片、字幕一起搬），先預覽再執行；不要的直接刪。辨識、命名都是 MoviePilot 做的。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#整理-115-網盤" target="_blank" rel="noopener">說明</a></p>
+          <div class="js-gate gk"></div>
           <div id="ogJob"></div>
           <div id="ogDelJob"></div>
           <div id="ogBatch"></div>
-          <p id="ogMsg" class="notice hidden" aria-live="polite"></p>
           <div id="ogProgress" aria-live="polite"></div>
           <div id="ogHead" class="stack hidden">
             <div id="ogInfo"></div>
             <div class="row wrap gap6"><input id="ogQ" type="search" class="grow" placeholder="搜尋資料夾名稱或路徑" aria-label="搜尋資料夾" oninput="soon('og', () => organizeLoad(1), 400)">
               <select id="ogRoot" class="w-auto hidden" aria-label="同步目錄" onchange="organizeLoad(1)"><option value="">全部同步目錄</option></select>
               <select id="ogKind" class="w-auto" aria-label="種類" onchange="organizeLoad(1)"><option value="">劇集和電影</option><option value="series">只看劇集</option><option value="movie">只看電影</option><option value="episodes">只看集號不對的</option><option value="held">只看先不整理的</option></select></div>
-            <div class="row wrap gap6"><span class="hint">全部整理到</span><select id="ogTarget" class="w-auto" aria-label="全部整理到" onchange="organizeTargetAll()"><option value="auto">照 MoviePilot 的目錄設定</option><option value="parent">同一層</option><option value="path">指定的 115 資料夾</option></select>
-              <input id="ogTargetPath" type="text" class="hidden" placeholder="/影視/電視劇" aria-label="全部整理到的 115 資料夾" onchange="organizeTargetAll()"><button class="btn sm hidden" id="ogTargetPick" onclick="organizeTargetPick()">選擇…</button>
-              <span class="hint">每一列還是可以自己改</span></div>
-            <label class="field maxw320"><span>全部整理時，一次要送超過幾支影片的先不整理</span><input id="ogMaxV" type="number" min="0" step="50" onchange="organizeMaxV()">
-              <small>整季或整個資料夾一次送給 MoviePilot，幾千支會吃光它的記憶體；0 = 不限。標了「先不整理」的也跳過</small></label>
-            <label class="switch"><input type="checkbox" id="ogClean" checked onchange="organizeClean()"><span class="track"></span><span class="lbl">整理完後，沒有影片留下的舊資料夾移到 115 回收站<small>裡面剩下的 nfo、圖片一起移走；整理失敗或目標已有同一集的影片會留在原處，那個資料夾就保留</small></span></label>
-            <p class="hint">「全部整理到」「一次要送超過幾支影片的先不整理」「整理完清舊資料夾」記在這個瀏覽器，換一台電腦要重新選；下面的外掛開關存在伺服器上。</p>
-            <label class="switch"><input type="checkbox" data-key="moviepilot.rename_plugin" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">用 MoviePilot 的「Mi302 整理助手」外掛算名字、改名<small>預覽時請它照 MoviePilot 的規則算新名字（幾百集幾秒，不必跑它的整理預覽）；資料夾結構已經對、只是名字不照格式的，再用 MoviePilot 的 115 授權直接改名，比整理流程快很多。要先在 MoviePilot 裝好、啟用外掛；沒裝時照舊走它的整理預覽和整理。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#mi302-整理助手外掛" target="_blank" rel="noopener">怎麼裝</a></small></span></label>
+            <details class="more" id="ogOpts"><summary>整理的選項<span class="hint" id="ogOptsSum"></span></summary><div class="in stack">
+              <div class="row wrap gap6"><span class="hint">全部整理到</span><select id="ogTarget" class="w-auto" aria-label="全部整理到" onchange="organizeTargetAll()"><option value="auto">照 MoviePilot 的目錄設定</option><option value="parent">同一層</option><option value="path">指定的 115 資料夾</option></select>
+                <input id="ogTargetPath" type="text" class="hidden" placeholder="/影視/電視劇" aria-label="全部整理到的 115 資料夾" onchange="organizeTargetAll()"><button class="btn sm hidden" id="ogTargetPick" onclick="organizeTargetPick()">選擇…</button>
+                <span class="hint">每一列還是可以自己改</span></div>
+              <label class="field maxw320"><span>全部整理時，一次要送超過幾支影片的先不整理</span><input id="ogMaxV" type="number" min="0" step="50" onchange="organizeMaxV()">
+                <small>整季或整個資料夾一次送給 MoviePilot，幾千支會吃光它的記憶體；0 = 不限。標了「先不整理」的也跳過</small></label>
+              <label class="switch"><input type="checkbox" id="ogClean" checked onchange="organizeClean()"><span class="track"></span><span class="lbl">整理完後，沒有影片留下的舊資料夾移到 115 回收站<small>裡面剩下的 nfo、圖片一起移走；整理失敗或目標已有同一集的影片會留在原處，那個資料夾就保留</small></span></label>
+              <p class="hint">「全部整理到」「一次要送超過幾支影片的先不整理」「整理完清舊資料夾」記在這個瀏覽器，換一台電腦要重新選；下面的外掛開關存在伺服器上。</p>
+              <label class="switch"><input type="checkbox" data-key="moviepilot.rename_plugin" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">用 MoviePilot 的「Mi302 整理助手」外掛算名字、改名<small>預覽時請它照 MoviePilot 的規則算新名字（幾百集幾秒，不必跑它的整理預覽）；資料夾結構已經對、只是名字不照格式的，再用 MoviePilot 的 115 授權直接改名，比整理流程快很多。要先在 MoviePilot 裝好、啟用外掛；沒裝時照舊走它的整理預覽和整理。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#mi302-整理助手外掛" target="_blank" rel="noopener">怎麼裝</a></small></span></label>
+            </div></details>
           </div>
           <div id="ogPinned" class="list"></div>
           <div id="ogList" class="list"></div>
@@ -771,8 +792,8 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-h"><h2>重複和大檔案</h2>
           <div class="row"><button class="btn" onclick="pickDupRoot()">改選 115 目錄…</button><button class="btn primary" id="dupScanBtn" onclick="scanDupes()">掃描</button></div></div>
         <div class="card-b stack">
-          <p class="hint">掃描一次，找出 115 上內容完全相同的檔案、同一部片的不同版本（例如 1080p 和 2160p），並列出 1 GB 以上的大檔案。刪除會送進 115 回收站，本機的 strm 跟著刪，觀看紀錄轉到保留的那份。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#重複檔案" target="_blank" rel="noopener">說明</a></p>
-          <div id="dupStat"><p class="hint">讀取中…</p></div>
+          <p class="hint gk">掃描一次，找出 115 上內容完全相同的檔案、同一部片的不同版本（例如 1080p 和 2160p），並列出 1 GB 以上的大檔案。刪除會送進 115 回收站，本機的 strm 跟著刪，觀看紀錄轉到保留的那份。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#重複檔案" target="_blank" rel="noopener">說明</a></p>
+          <div id="dupStat" class="gk"><p class="hint">讀取中…</p></div>
           <div class="seg" id="dupTabs" role="tablist" aria-label="重複的種類"><button data-kind="exact" class="on" role="tab" aria-selected="true" onclick="setDupKind('exact')">完全相同</button><button data-kind="versions" role="tab" aria-selected="false" onclick="setDupKind('versions')">不同版本</button><button data-kind="big" role="tab" aria-selected="false" onclick="setDupKind('big')">大檔案</button></div>
           <p class="hint" id="dupKindHint"></p>
           <div class="row wrap gap6 hidden" id="dupBigRow"><span class="hint">大於</span>
@@ -795,8 +816,8 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-h"><h2>空資料夾</h2>
           <div class="row"><button class="btn" onclick="pickEmptyRoot()">改選 115 目錄…</button><button class="btn primary" id="edScan" onclick="scanEmpty()">掃描</button></div></div>
         <div class="card-b stack">
-          <p class="hint">找出 115 上底下沒有影音檔的資料夾：完全是空的，或只剩 nfo、海報、字幕這類東西（常是整理後留下的舊資料夾）。一部劇整個是空的只列劇的資料夾。勾選後移到 115 回收站；刪之前會再到 115 上確認一次，裡面有影音檔了、或一小時內剛有變動的不刪。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#空資料夾" target="_blank" rel="noopener">說明</a></p>
-          <div id="edStat"><p class="hint">讀取中…</p></div>
+          <p class="hint gk">找出 115 上底下沒有影音檔的資料夾：完全是空的，或只剩 nfo、海報、字幕這類東西（常是整理後留下的舊資料夾）。一部劇整個是空的只列劇的資料夾。勾選後移到 115 回收站；刪之前會再到 115 上確認一次，裡面有影音檔了、或一小時內剛有變動的不刪。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#空資料夾" target="_blank" rel="noopener">說明</a></p>
+          <div id="edStat" class="gk"><p class="hint">讀取中…</p></div>
           <div class="logbar"><input id="edQ" type="search" placeholder="搜尋路徑" aria-label="搜尋空資料夾" oninput="soon('edQ', () => { edAll = false; loadEmptyList(1); })"></div>
           <div class="row wrap dupbar"><button class="btn sm" onclick="emptySelectAll(true)" title="符合搜尋的全部，包含還沒翻到的頁面">全選</button><button class="btn sm" onclick="emptySelectAll(false)">全部取消勾選</button>
             <span class="hint grow" id="edSelInfo"></span>
@@ -835,7 +856,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="mpScrape" data-sub="scrape" role="tabpanel">
         <div class="card-h"><h2>刮削</h2><button class="btn" onclick="scrapeMP()">刮削缺少資料的項目</button></div>
         <div class="card-b stack">
-          <div class="js-mp"></div>
+          <div class="js-mp gk"></div>
           <label class="switch"><input type="checkbox" data-key="moviepilot.scrape_after_sync" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">同步產生新的 strm 後自動送去刮削<small>關掉時同步完只掃描，要刮削就按上面的按鈕</small></span></label>
           <p class="hint">把媒體庫裡還沒有 nfo 的影片、以及有 nfo 卻沒有劇照的集送去 MoviePilot 刮削。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#送出規則" target="_blank" rel="noopener">說明</a></p>
         </div>
@@ -843,8 +864,8 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="mpFill" data-sub="fill" role="tabpanel">
         <div class="card-h"><h2>補全缺集</h2><button class="btn" id="fillCheckBtn" onclick="checkAll()" title="向 MoviePilot 查 TMDB 上每一季已播出的集，記下缺哪幾集；不建訂閱、不下載">檢查缺集</button></div>
         <div class="card-b stack">
-          <p class="hint">對照 TMDB 找出缺集的劇，再交給 MoviePilot 訂閱、下載。「檢查缺集」只對照，不會訂閱；按了「補全」才建訂閱。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#補全缺集" target="_blank" rel="noopener">說明</a></p>
-          <div id="fillNeed"></div>
+          <p class="hint gk">對照 TMDB 找出缺集的劇，再交給 MoviePilot 訂閱、下載。「檢查缺集」只對照，不會訂閱；按了「補全」才建訂閱。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#補全缺集" target="_blank" rel="noopener">說明</a></p>
+          <div id="fillNeed" class="gk"></div>
           <div id="fill"></div>
           <div class="row wrap gap6">
             <div class="seg" id="seriesTabs" role="tablist" aria-label="列出哪些劇"></div>
@@ -971,26 +992,26 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-h"><h2>伺服器</h2></div>
         <div class="card-b stack">
           <label class="field"><span>伺服器名稱</span><input type="text" data-key="server.name"><small>播放器裡顯示的名稱</small></label>
-          <label class="switch"><input type="checkbox" data-key="server.public_users"><span class="track"></span><span class="lbl">播放器登入畫面列出使用者名稱</span></label>
+          <label class="switch"><input type="checkbox" data-key="server.public_users" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">播放器登入畫面列出使用者名稱</span></label>
           <p class="hint">埠號目前是 <b id="port"></b>。要改埠號：改設定檔的 <code>server.port</code>，然後重新啟動。115 的設定在「115 網盤」分頁，媒體資訊、片頭片尾的設定在「媒體庫」分頁各卡片的「設定」裡。</p>
         </div>
       </div>
       <div class="card" data-sub="general" role="tabpanel">
         <div class="card-h"><h2>播放</h2></div>
         <div class="card-b stack">
-          <label class="switch"><input type="checkbox" data-key="redirect.require_auth"><span class="track"></span><span class="lbl">播放網址要求登入<small>和官方 Emby 一樣，建議開著；關掉的話，知道項目編號的人不用登入就能拿到 115 直鏈。某個播放器播不了時再關</small></span></label>
-          <label class="switch"><input type="checkbox" data-key="server.allow_download"><span class="track"></span><span class="lbl">允許播放器下載影片<small>要登入才能下載；關掉後播放器不顯示下載，直接打下載網址也會被拒絕</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="redirect.require_auth" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">播放網址要求登入<small>和官方 Emby 一樣，建議開著；關掉的話，知道項目編號的人不用登入就能拿到 115 直鏈。某個播放器播不了時再關</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="server.allow_download" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">允許播放器下載影片<small>要登入才能下載；關掉後播放器不顯示下載，直接打下載網址也會被拒絕</small></span></label>
         </div>
       </div>
       <div class="card" data-sub="webdav" role="tabpanel">
         <div class="card-h"><h2>WebDAV</h2></div>
         <div class="card-b stack">
           <p class="hint">Infuse、VidHub、Kodi 這類播放器可以用 WebDAV 直接瀏覽 115 的資料夾，播放時一樣 302 到 115 直鏈，不必產生 strm、不必掃描。只能讀，不能在播放器裡刪除、改名、上傳。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/播放與外網連線#webdav" target="_blank" rel="noopener">說明</a></p>
-          <label class="switch"><input type="checkbox" data-key="webdav.enabled"><span class="track"></span><span class="lbl">開啟 WebDAV<small>儲存後馬上生效，不用重新啟動</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="webdav.enabled" onchange="davToggle(this)"><span class="track"></span><span class="lbl">開啟 WebDAV<small>切換後馬上生效，不用重新啟動</small></span></label>
           <label class="field"><span>露出哪個 115 資料夾</span>
             <div class="row gap6"><input type="text" id="davRoot" class="grow" data-key="webdav.root" placeholder="空白 = 同步任務的 115 目錄" oninput="davShow()"><button class="btn sm" onclick="davPick()">選擇…</button></div>
             <small id="davRoots"></small></label>
-          <label class="switch"><input type="checkbox" data-key="webdav.admin_only"><span class="track"></span><span class="lbl">只讓管理員登入<small>露出整個 115（填 /）時建議打開，一般使用者就看不到網盤裡的其他檔案</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="webdav.admin_only" onchange="davToggle(this)"><span class="track"></span><span class="lbl">只讓管理員登入<small>露出整個 115（填 /）時建議打開，一般使用者就看不到網盤裡的其他檔案</small></span></label>
           <dl class="kv"><dt>地址</dt><dd><div class="row"><code id="davUrl"></code><button class="btn sm ghost icon" data-act="copyDav" title="複製" aria-label="複製 WebDAV 地址"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button></div></dd>
             <dt>帳號密碼</dt><dd>Mi302 的使用者名稱和密碼（和播放器登入 Mi302 用的一樣）</dd></dl>
           <div class="stack sect" id="davTestBox"><p class="hint">測試已儲存的設定：用一個 Mi302 帳號，從這個網址實際連一次 /dav/（經過反向代理的話也一起測到），再看每個露出的 115 資料夾讀不讀得到。</p>
@@ -1009,15 +1030,15 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-b stack">
           <label class="field"><span>路徑替換</span><textarea id="rules" data-dirty="redirect.path_rules" rows="3" placeholder="/mnt/115 => http://alist:5244/d/115"></textarea><small>一行一條，格式：原本開頭 =&gt; 替換成</small></label>
           <label class="field maxw280"><span>看不出格式時預設的影片格式</span><input type="text" data-key="redirect.default_container"></label>
-          <label class="switch"><input type="checkbox" data-key="redirect.resolve_redirects"><span class="track"></span><span class="lbl">由伺服器先跟著上游的重導向走到底<small>再把最終網址給播放器</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="redirect.resolve_redirects" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">由伺服器先跟著上游的重導向走到底<small>再把最終網址給播放器</small></span></label>
         </div>
       </div>
       <div class="card" id="zhCard" data-sub="zh" role="tabpanel">
         <div class="card-h"><h2>中文化</h2><button class="btn" id="zhBtn" onclick="resolvePeople()">現在查中文名</button></div>
         <div class="card-b stack">
           <div id="zhStat"><p class="hint">讀取中…</p></div>
-          <label class="switch"><input type="checkbox" data-key="server.chinese_people"><span class="track"></span><span class="lbl">演職人員顯示中文名<small>TMDB 的人名常是拼音或英文（Chen He）。先經 MoviePilot 查 TMDB 別名挑中文的，沒有再問 Wikidata；用原名、中文名都搜得到人。查過沒有的 30 天後再查。</small></span></label>
-          <label class="switch"><input type="checkbox" data-key="server.chinese_genres"><span class="track"></span><span class="lbl">類型顯示中文<small>Action → 动作、Sci-Fi &amp; Fantasy → 科幻奇幻，繁體換成簡體。關掉後重新掃描即還原。</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="server.chinese_people" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">演職人員顯示中文名<small>TMDB 的人名常是拼音或英文（Chen He）。先經 MoviePilot 查 TMDB 別名挑中文的，沒有再問 Wikidata；用原名、中文名都搜得到人。查過沒有的 30 天後再查。</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="server.chinese_genres" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">類型顯示中文<small>Action → 动作、Sci-Fi &amp; Fantasy → 科幻奇幻，繁體換成簡體。關掉後重新掃描即還原。</small></span></label>
         </div>
       </div>
       <div class="card" data-sub="backup" role="tabpanel">
@@ -1042,7 +1063,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <p class="hint">授權：PolyForm Noncommercial 1.0.0。個人、家庭、學習研究、非營利組織都可以免費使用和修改，<b>不能用在商業用途</b>（例如拿來賣、做成收費服務）。<a href="https://github.com/MiCat-S/Mi302/blob/main/LICENSE.md" target="_blank" rel="noopener">授權全文</a></p>
         </div>
       </div>
-      <div class="savebar" data-sub="general webdav strm zh backup"><span class="hint t-warn grow js-dirty" aria-live="polite"></span><button class="btn primary" onclick="saveSettings()">儲存設定</button></div>
+      <div class="savebar clean" data-sub="general webdav strm zh backup"><span class="hint t-warn grow js-dirty" aria-live="polite"></span><button class="btn primary" onclick="saveSettings()">儲存設定</button></div>
     </section>
   </main>
 </div>
@@ -1226,6 +1247,7 @@ async function downloadBlob(resp, filename) {
 }
 // 動態產生的按鈕、連結用 data-act 說要做什麼，參數放在 data-*（路徑、名稱有引號也不會壞），全頁共用一個 click 監聽
 const ACTS = {};
+document.addEventListener('click', e => { for (const m of document.querySelectorAll('details.rowmenu[open]')) if (!m.contains(e.target)) m.open = false; });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled || !ACTS[el.dataset.act]) return;
@@ -1401,6 +1423,8 @@ function showSub(page, sub) {
     b.tabIndex = b.dataset.sub === sub ? 0 : -1;  // Tab 鍵只停在選中的那個，其他用方向鍵
   }
   for (const el of box.querySelectorAll(':scope > [data-sub]')) el.classList.toggle('hidden', !el.dataset.sub.split(' ').includes(sub));
+  const seg = box.querySelector('.subtabs'), on = seg?.querySelector('button.on');
+  if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft += on.getBoundingClientRect().left - seg.getBoundingClientRect().left - (seg.clientWidth - on.offsetWidth) / 2;
   try { localStorage.setItem('mi302.sub.' + page, sub); } catch (e) {}
   if (location.hash !== `#${page}/${sub}`) history.replaceState(null, '', `#${page}/${sub}`);  // 不觸發 hashchange，重新整理網頁還在這裡
   SUBS[page][sub]?.();
@@ -1417,6 +1441,12 @@ document.addEventListener('keydown', e => {
 });
 // 搬過家的分頁：舊網址（書籤、說明文件）轉到新的位置
 const MOVED = {browse: 'tools/browse', '115/organize': 'tools/organize', 'tools/mi': 'libraries/mi', 'tools/intro': 'libraries/intro'};
+let routed = false;
+function focusPage() {
+  const h = document.querySelector('section.page:not(.hidden) h1');
+  if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); }
+}
+ACTS.skip = () => focusPage();
 function route() {
   const moved = MOVED[(location.hash || '#overview').slice(1)];
   if (moved) history.replaceState(null, '', '#' + moved);
@@ -1432,6 +1462,8 @@ function route() {
   PAGES[tab]();
   if (SUBS[tab]) showSub(tab, subOf(tab, sub));
   window.scrollTo(0, 0);
+  if (routed) focusPage();
+  routed = true;
 }
 window.addEventListener('hashchange', () => { if (token && cfg) route(); });
 ACTS.copyOrigin = () => copyText(location.origin);
@@ -1480,15 +1512,23 @@ async function davTest() {
   $('davTestBtn').disabled = false;
   setHtml(out, `<div class="notice ${bad ? 'warn' : 'ok'}">${lines.map(([k, t]) => `<div class="mt4"><span class="pill ${k}">${k === 'ok' ? '可以' : k === 'warn' ? '注意' : '不行'}</span> ${esc(t)}</div>`).join('')}</div>`);
 }
+const DAV_WHOLE = '所有 Mi302 使用者（不只管理員）都能用自己的帳號密碼，透過 WebDAV 看到並播放 115 網盤裡的全部檔案，包括不在媒體庫裡的。只想自己用的話，取消後打開「只讓管理員登入」再儲存。';
 async function saveSettings() {
   // 設定頁的「儲存設定」：WebDAV 要改成露出整個 115、又沒打開「只讓管理員登入」時，先說清楚誰看得到什麼
   const val = k => document.querySelector(`#tab-settings [data-key="webdav.${k}"]`);
   const whole = val('enabled').checked && val('root').value.trim() && !val('root').value.replace(/\//g, '').trim() && !val('admin_only').checked;
   const w = cfg.webdav || {}, was = w.enabled && w.root === '/' && !w.admin_only;
   if (whole && !was && !await ask({title: 'WebDAV 要露出整個 115 網盤？',
-    text: '所有 Mi302 使用者（不只管理員）都能用自己的帳號密碼，透過 WebDAV 看到並播放 115 網盤裡的全部檔案，包括不在媒體庫裡的。只想自己用的話，取消後打開「只讓管理員登入」再儲存。',
+    text: DAV_WHOLE,
     ok: '照樣儲存', danger: true})) return;
   saveFields($('tab-settings'), true);
+}
+// WebDAV 的兩個開關也是一改就存；會變成露出整個 115、又沒限管理員時，先說清楚誰看得到什麼（和「儲存設定」同一個提醒）
+async function davToggle(el) {
+  const w = {...cfg.webdav, [el.dataset.key.split('.')[1]]: el.checked}, root = (cfg.webdav?.root || '').trim();
+  const whole = w.enabled && root && !root.replace(/\//g, '').trim() && !w.admin_only, was = cfg.webdav?.enabled && root === '/' && !cfg.webdav.admin_only;
+  if (whole && !was && !await ask({title: 'WebDAV 要露出整個 115 網盤？', text: DAV_WHOLE, ok: '照樣打開', danger: true})) { el.checked = !el.checked; return; }
+  saveToggle(el, davShow);
 }
 async function davPick() { const p = await pickDir('115', $('davRoot').value || '/'); if (p) { $('davRoot').value = p; davShow(); } }
 
@@ -1498,6 +1538,7 @@ function setKey(obj, key, v) { const ks = key.split('.'); let o = obj; ks.slice(
 // 改過還沒儲存的設定欄位：離開網頁前提醒；儲存的回應回來時不把送出之後又改的蓋掉
 const dirty = new Set();
 const fieldValue = el => el.type === 'checkbox' ? el.checked : el.value;
+document.addEventListener('input', e => e.target.removeAttribute?.('aria-invalid'));  // 改了就拿掉「沒填好」的紅框
 for (const type of ['input', 'change']) {
   document.addEventListener(type, e => {
     const k = e.target.dataset?.key || e.target.dataset?.dirty;
@@ -1512,6 +1553,7 @@ function renderDirty() {
       : dirty.has(f.dataset.key) && (f.type === 'checkbox' ? f.checked !== !!getKey(cfg, f.dataset.key) : f.value !== String(getKey(cfg, f.dataset.key) ?? ''));  // 改回原本的值不算
     const n = new Set([...fields].filter(changed).map(f => f.dataset.key || f.dataset.dirty)).size;
     el.textContent = n ? `有 ${n} 項改了還沒儲存` : '';
+    el.closest('.savebar')?.classList.toggle('clean', !n);  // 設定頁的儲存列：沒改東西時收起來
   }
 }
 window.addEventListener('beforeunload', e => { if (dirty.size && token) { e.preventDefault(); e.returnValue = ''; } });
@@ -1552,7 +1594,7 @@ async function saveToggle(el, after) {
   // 卡片上的開關：一改就存這一個設定；失敗就撥回去
   const body = {}; setKey(body, el.dataset.key, el.checked);
   try { await putSettings(body); } catch (e) { toast('儲存失敗：' + e.message, 'bad'); el.checked = !el.checked; return; }
-  toast('已儲存'); after?.();
+  toast(cfg.notes?.length ? '已儲存；' + cfg.notes.join('；') : '已儲存'); after?.();
 }
 async function saveFields(scope, withRules) {
   const body = {};
@@ -1622,7 +1664,7 @@ function renderPipe() {
   // 現在該做的那一件：照設定的先後（媒體庫、115、同步）找第一個還沒做或壞了的；都好了再看哪一步有狀況
   const next = ['lib', '115', 'sync'].map(by).find(n => n.st === 'todo' || n.st === 'bad') || nodes.find(n => n.act && (n.st === 'bad' || n.st === 'warn'));
   setHtml($('pipe'), nodes.map(n => `<li class="node" data-st="${n.st}"${n === next ? ' data-next' : ''}>`
-    + (n.href ? `<a class="nt" href="${n.href}">` : '<span class="nt">') + `<span class="dot" aria-hidden="true"></span>${esc(n.title)}${n.opt ? '<small>選用</small>' : ''}` + (n.href ? '</a>' : '</span>')
+    + (n.href ? `<a class="nt" href="${n.href}">` : '<span class="nt">') + `<span class="dot" aria-hidden="true"></span>${esc(n.title)}${n.opt ? '<small>選用</small>' : ''}${n === next ? '<span class="sr">（現在該做的這一步）</span>' : ''}` + (n.href ? '</a>' : '</span>')
     + `<p class="ns">${esc(n.text)}</p>`
     + (n.play ? `<div class="np"><code title="${esc(location.origin)}">${esc(location.protocol === 'https:' ? location.origin : location.host)}</code><button class="btn sm ghost icon" data-act="copyOrigin" title="複製" aria-label="複製伺服器地址">${icon('copy')}</button></div>` : '')
     + (n.act ? `<a class="btn sm${n === next ? ' primary' : ''}" href="${n.href}">${esc(n.act)}</a>` : '')
@@ -2021,10 +2063,13 @@ function miBlocked() {
   if (s.result.running) return '正在提取，等這一批做完';
   return '';
 }
+ACTS.miEnable = el => { const sw = document.querySelector('#miSettings [data-key="mediainfo.enabled"]'); sw.checked = true; el.disabled = true; saveToggle(sw, pollMI); };
 function miButtons() {
   const why = miBlocked();
   document.querySelectorAll('#miBtn, #miTitles .js-probe').forEach(b => { b.disabled = !!why; b.title = why; });
-  $('miWhy').hidden = !why || why === '讀取中'; $('miWhy').textContent = '現在不能提取：' + why;
+  $('miWhy').classList.toggle('hidden', !why || why === '讀取中');
+  setHtml($('miWhy'), S.mi && !S.mi.enabled && S.mi.ffprobe ? '<span class="grow">現在不能提取：「批次探測」還沒打開</span><button class="btn sm" data-act="miEnable">打開批次探測</button>'
+    : '<span class="grow">現在不能提取：' + esc(why) + '</span>');
 }
 
 // 挑選要提取的影片：篩選、先做哪些、這次最多幾支；清單一次 20 部，照「先做哪些」排
@@ -2322,7 +2367,10 @@ async function saveTasks(list) {
   catch (e) { toast(e.message, 'bad'); return false; }
 }
 async function addTask() {
-  if (!remote.value.trim() || !local.value.trim()) { toast('115 目錄和本機資料夾都要填', 'bad'); return; }
+  const empty = [remote, local].filter(el => !el.value.trim());
+  for (const el of [remote, local]) if (empty.includes(el)) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+  note($('taskMsg'), empty.length ? '115 目錄和本機資料夾都要填' : '', 'bad');
+  if (empty.length) { empty[0].focus(); return; }
   if (await saveTasks(tasks.concat([{remote: remote.value.trim(), local: local.value.trim()}]))) remote.value = local.value = '';
 }
 let syncWatch = 0;  // 手動按下的那次同步（開始時間），跑完時提示
@@ -2459,6 +2507,13 @@ function refreshDupSelection() {
 }
 function loadDupes() { $('dupKindHint').textContent = DUP_HINT[dupKind]; $('dupPreferRow').classList.toggle('hidden', dupKind !== 'versions'); dupBigUi(); pollDupes(); loadDupGroups(1); }
 // 掃描重複、找空資料夾都要用 115：還沒登入時直接說，別叫人去按一定會失敗的「掃描」。讀不到登入狀態時照舊，讓按鈕自己回報錯誤
+// 卡片的前提：need 是 NEEDS 裡的一條（或 null = 已滿足）；沒滿足時卡片只留說明和去做的按鈕
+function gate(card, need) {
+  card.classList.toggle('gated', !!need);
+  const slot = card.querySelector('.js-gate');
+  if (slot) setHtml(slot, need ? emptyState(...need.slice(1)) : '');
+}
+async function gate115(card) { const ok = await logged115(); gate(card, ok ? null : NEEDS[0]); return ok; }
 async function logged115() {
   if (!S.p115) try { S.p115 = await api('/p115/status'); } catch (e) { return true; }
   return !!S.p115.logged_in;
@@ -2472,6 +2527,7 @@ async function pollDupes() {
   if (document.activeElement !== $('dupPrefer')) $('dupPrefer').value = s.prefer || '1080';
   $('dupPrefer').disabled = j.running;
   const out = !j.running && !await logged115();
+  $('dupCard').classList.toggle('gated', out);
   setHtml($('dupStat'), out ? emptyState(...NEEDS[0].slice(1)) : dupStatHtml(s));
   $('dupScanBtn').disabled = j.running || out;
   for (const b of document.querySelectorAll('.js-dupdel')) if (j.running) b.disabled = true;
@@ -2682,6 +2738,7 @@ async function pollEmpty() {
   const wasRunning = S.empty?.job.running, j = s.job;
   S.empty = s;
   const out = !j.running && !await logged115();
+  $('edCard').classList.toggle('gated', out);
   setHtml($('edStat'), out ? emptyState(...NEEDS[0].slice(1)) : emptyStatHtml(s));
   $('edScan').disabled = j.running || out;
   if (j.running) { for (const b of document.querySelectorAll('.js-eddel')) b.disabled = true; later('empty', pollEmpty); }
@@ -2841,6 +2898,7 @@ async function pollMP() {
   try { s = await api('/web/api/moviepilot/status'); } catch (e) { return pollFailed('mp', pollMP, e); }
   S.mp = s;
   for (const el of document.querySelectorAll('.js-mp')) setHtml(el, mpHtml(s));
+  $('mpScrape').classList.toggle('gated', !s.enabled); $('mpFill').classList.toggle('gated', !s.enabled);
   renderPipe();
   if (!$('mpPill').innerHTML || !s.enabled) $('mpPill').innerHTML = s.enabled ? '<span class="pill">已設定</span>' : '<span class="pill">未設定</span>';
   setHtml($('fillNeed'), fillNeedHtml(s));
@@ -3303,6 +3361,7 @@ let og = {page: 1, seq: 0, items: [], pinned: [], ready: null, state: {},
   target: localGet('mi302-og-target') || 'auto', targetPath: localGet('mi302-og-target-path')};  // 「全部整理到」，記在這個瀏覽器
 function organizeTargetUi() {
   $('ogTarget').value = og.target; $('ogTargetPath').value = og.targetPath;
+  $('ogOptsSum').textContent = '整理到' + (OG_TARGET[og.target] ? '「' + OG_TARGET[og.target] + '」' : ' ' + (og.targetPath || '指定的 115 資料夾'));  // 收起來也看得到現在整理到哪
   for (const id of ['ogTargetPath', 'ogTargetPick']) $(id).classList.toggle('hidden', og.target !== 'path');
 }
 function organizeTargetAll() {
@@ -3385,7 +3444,7 @@ async function organizeLoad(page, quiet) {
   organizeBatchShow();
   if (r.batch.running) pollBatch();
   else if (r.batch.result_count && og.batchResults === undefined) organizeBatchResults().then(organizeBatchShow);  // 上次全部整理跳過的
-  note($('ogMsg'), organizeLack(), 'warn');
+  gate($('ogCard'), !r.ready.moviepilot ? NEEDS[1] : !r.ready.p115 ? NEEDS[0] : null);
   organizeTargetUi();
   organizeProgress(r);
   const c = r.counts, n = c.series + c.movie;
@@ -3438,9 +3497,10 @@ function organizeRow(u) {
       <input class="sm season js-season" type="number" min="0" placeholder="季：自動" aria-label="${esc(p.label)} 是第幾季">
       <input class="sm fmt js-fmt" type="text" placeholder="集數定位：自動" aria-label="${esc(p.label)} 的集數定位"><button class="btn sm ghost js-rec-btn" title="請 MoviePilot 推薦集數定位">推薦</button></div></div>`).join('')}</div>
     <div class="row wrap gap6 mt6 js-st"></div><div class="js-pv"></div></div>
-    <div class="ogacts"><button class="btn sm js-pv-btn">預覽</button><button class="btn sm primary js-run-btn">整理</button>
+    <div class="ogacts"><button class="btn sm js-pv-btn">預覽</button><button class="btn sm js-run-btn">整理</button>
+      <details class="rowmenu"><summary class="btn sm ghost icon" aria-label="${esc(u.name)} 的其他動作" title="其他動作">${icon('more')}</summary><div class="menu">
       <button class="btn sm ghost js-hold" title="${u.held ? '全部整理時照常處理' : '全部整理時跳過，排到清單後面；單獨整理還是可以'}">${u.held ? '恢復整理' : '先不整理'}</button>
-      <button class="btn sm ghost danger js-del">刪除…</button>${u.pinned ? '<button class="btn sm ghost js-unpin">不看了</button>' : ''}</div>`;
+      ${u.pinned ? '<button class="btn sm ghost js-unpin">不看了</button>' : ''}<button class="btn sm ghost danger js-del">刪除…</button></div></details></div>`;
   const target = d.querySelector('.js-target'), tpath = d.querySelector('.js-tpath'), tpick = d.querySelector('.js-tpick');
   target.value = st.target; tpath.value = st.targetPath;
   const showTarget = () => { for (const el of [tpath, tpick]) el.classList.toggle('hidden', target.value !== 'path'); };
@@ -3477,6 +3537,7 @@ function organizeRow(u) {
   d.querySelector('.js-del').onclick = () => openDelete(u);
   d.querySelector('.js-unpin')?.addEventListener('click', () => organizeUnpin(u));
   d.querySelector('.js-hold').onclick = () => organizeHold(u);
+  d.querySelector('.rowmenu .menu').addEventListener('click', e => { if (e.target.closest('button')) e.currentTarget.parentElement.open = false; });  // 選了就收起來
   st.el = d;
   organizeShow(st);
   return d;
@@ -3581,7 +3642,7 @@ async function organizeAll() {
   if (!await ask({title: `全部整理 ${n} 個？`, text:
     `會做什麼：${q || $('ogKind').value || $('ogRoot').value ? '清單上符合目前搜尋、同步目錄、種類的' : '清單上的'}一個一個請 MoviePilot 預覽，沒問題的直接整理到「${where}」`
     + (clean ? '；整理完，沒有影片留下的舊資料夾移到 115 回收站' : '') + '。\n\n'
-    + '會跳過：預覽有問題的（MoviePilot 認不出來、有檔案它不會整理、有要看一下的提醒、認成的季和媒體庫不一樣、連不上目標資料夾）、已經照格式命名的、目標已經有同名檔案的'
+    + '會跳過：預覽有問題的、已經照格式命名的、目標已經有同名檔案的'
     + ($('ogKind').value === 'held' ? '' : '、標了「先不整理」的') + (maxv ? `、一次要送超過 ${maxv} 支影片的（整季或整個資料夾）` : '') + '；做完列出來給你處理。\n\n'
     + '可以停止：在 Mi302 背景做，關掉網頁也會繼續，隨時按「停止」。MoviePilot 斷線時等它恢復再繼續（最多等 15 分鐘）。資料夾多的要很久（115 每秒只能處理幾個請求）。',
     ok: `開始整理 ${n} 個`, danger: true})) return;
@@ -3767,6 +3828,8 @@ const OL_STATE = {done: ['ok', '完成'], downloading: ['accent', '下載中'], 
 async function loadOffline(page) {
   // 下載中、等待中的每 5 秒更新一次（只在這個分頁開著的時候）
   cancel('ol');
+  $('olTasks').hidden = !await gate115($('olCard'));  // 沒登入時上面那張已經說了，下載任務整張不顯示
+  if ($('olTasks').hidden) return;
   ol.page = page || ol.page;
   const box = $('olList');
   let r;
@@ -3847,6 +3910,7 @@ const SH_STATE = {waiting: ['', '等待中'], receiving: ['accent', '轉存中']
   failed: ['bad', '失敗'], skipped: ['warn', '沒做']};
 const shPath = v => '/' + String(v || '').trim().replace(/^\/+|\/+$/g, '');
 function loadShare() {
+  gate115($('shCard'));
   if (!sh.restored) {  // 記在這個瀏覽器的「存到」「整理到」
     $('shFolder').value = localGet('mi302-share-folder'); targetRestore('sh');
     sh.restored = true;
@@ -3998,6 +4062,7 @@ ACTS.shGo = () => goOrganize();
 let rp = {read: null, aliyun: null, running: false, restored: false};
 const RP_STATE = {ok: ['ok', '成功'], missing: ['warn', '115 沒有'], failed: ['bad', '失敗'], skipped: ['', '略過']};
 function loadRapid() {
+  gate115($('rpCard'));
   if (!rp.restored) {  // 記在這個瀏覽器的「只要影片和字幕」「存到」「整理到」
     $('rpFolder').value = localGet('mi302-rapid-folder'); targetRestore('rp');
     $('rpMedia').checked = localGet('mi302-rapid-media') !== '0';
@@ -4136,6 +4201,7 @@ function rpJobHtml(j) {
 let rb = {offset: 0, count: 0, via: ''};
 const RB_PAGE = 50;
 async function loadRecycle(offset) {
+  if (!await gate115($('rbCard'))) return;
   const box = $('rbList');
   box.innerHTML = '<p class="hint row"><span class="spin"></span>讀取 115 回收站…</p>';
   let r;
@@ -4192,6 +4258,7 @@ async function cleanRecycle() {
 // ---- 瀏覽 115 ----
 let b115 = {cid: null, path: '', seq: 0, added: new Set()};  // added：加進「整理 115 網盤」的資料夾 id（字串）
 async function openBrowse() {
+  if (!await gate115($('b115Card'))) { setHtml($('b115List'), emptyState(...NEEDS[0].slice(1))); return; }
   // 第一次打開從同步目錄開始；之後回到上次看的資料夾。順便讀已經加進整理的資料夾和整理進度
   if (b115.want) { const cid = b115.want; b115.want = null; b115Open(cid, ''); }  // 離線下載的「打開資料夾」
   else if (!b115.path) browse115Start(); else b115Open(b115.cid, b115.path);

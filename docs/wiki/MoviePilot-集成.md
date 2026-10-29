@@ -264,7 +264,7 @@ Mi302 仓库里的 `moviepilot-plugin/` 是一个 MoviePilot V3 插件“Mi302 �
 1. 让 MoviePilot 看得到 `moviepilot-plugin` 这个文件夹。和 Mi302 装在同一台机器时，就是 Mi302 安装目录下的 `moviepilot-plugin`，例如 `/root/Mi302/moviepilot-plugin`；不在同一台的话把这个文件夹复制过去。
 2. 在 MoviePilot 配置目录里的 `app.env` 加一行 `PLUGIN_LOCAL_REPO_PATHS=/root/Mi302/moviepilot-plugin`（换成你的路径），重启 MoviePilot。路径一定要存在，不然 MoviePilot 启动时所有插件都加载不了。
 3. MoviePilot 的插件市场会出现“Mi302 整理助手”。安装后打开“启用”并保存。
-4. Mi302“整理 115 网盘”卡片的“用 MoviePilot 的「Mi302 整理助手」外掛算名字、改名”保持打开（默认开）。之后预览只需要改名的文件夹时，会写“只需要改名：交给 MoviePilot 的「Mi302 整理助手」直接改 N 个档案、M 个资料夹的名字”。
+4. Mi302“整理 115 网盘”卡片“整理的选项”里的“用 MoviePilot 的「Mi302 整理助手」外掛算名字、改名”保持打开（默认开）。之后预览只需要改名的文件夹时，会写“只需要改名：交给 MoviePilot 的「Mi302 整理助手」直接改 N 个档案、M 个资料夹的名字”。
 
 Mi302 更新后插件有新版本时，到 MoviePilot 的插件市场更新或重新安装（例如 1.0.0 → 1.1.0 才会算名字；没更新的话 Mi302 照常用 MoviePilot 的整理预览）。1.2.0 起插件启用后会先检查这版 MoviePilot 还有没有它算名字要用的内部函数（MoviePilot 改版时可能去掉）；缺了就不算名字，Mi302 改用整理预览，预览的说明会写“Mi302 整理助手和這版 MoviePilot 對不上”，缺了什么写在 MoviePilot 的日志。
 

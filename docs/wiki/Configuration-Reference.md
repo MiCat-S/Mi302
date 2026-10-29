@@ -148,7 +148,7 @@ The 115 login. Log in with the QR code in the web page; see [115 Cloud Sync](115
 
 ## p115.strm
 
-Options for syncing into strm files. On the **Sync options** card (同步選項) of the 115 Cloud tab, click **Save sync options** (儲存同步選項).
+Options for syncing into strm files. On the **Sync options** card (同步選項) of the 115 Cloud tab, the switches are saved as soon as they are switched; for the other fields, click **Save sync options** (儲存同步選項).
 
 | Key | Default | Meaning | In the web page |
 | --- | --- | --- | --- |
@@ -193,7 +193,7 @@ Scraping is delegated to MoviePilot. See [MoviePilot](MoviePilot).
 | `fill_after_full_sync` | `false` | After each full sync, send every series with a tmdbid to MoviePilot as a subscription to fill missing episodes | MoviePilot → Fill missing episodes (補全缺集) → Settings (設定) → **Fill after full sync** (全量同步後自動補全) |
 | `fill_interval` | `60` | Seconds between new subscriptions when filling missing episodes (each one makes MoviePilot search all sites; too many at once gets blocked by Cloudflare), 0–3600, 0 = no gap | MoviePilot → Fill missing episodes (補全缺集) → Settings (設定) → **Seconds between new subscriptions** (兩個新訂閱之間隔幾秒) |
 | `fill_max_missing` | `0` | When filling missing episodes, a season missing more episodes than this (compared with TMDB) gets no subscription, for example a long anime where you only kept a few episodes; 0 = no limit | MoviePilot → Fill missing episodes (補全缺集) → Settings (設定) → **Skip seasons missing more than** (缺超過幾集的季不補) |
-| `rename_plugin` | `true` | When organising 115, let MoviePilot's **Mi302 Organizer** plugin work out the names for previews (from 1.1.0) and rename rename-only folders directly (it must be installed and enabled in MoviePilot; without it MoviePilot's organise preview and flow are used) | Tools (整理) → Organise 115 → **Use MoviePilot's Mi302 Organizer plugin for names and renames** |
+| `rename_plugin` | `true` | When organising 115, let MoviePilot's **Mi302 Organizer** plugin work out the names for previews (from 1.1.0) and rename rename-only folders directly (it must be installed and enabled in MoviePilot; without it MoviePilot's organise preview and flow are used) | Tools (整理) → Organise 115 → Organise options (整理的選項) → **Use MoviePilot's Mi302 Organizer plugin for names and renames** |
 | `timeout` | `300` | Maximum seconds to wait for each scraped item (and other MoviePilot requests without their own timeout), 10–3600 | File only |
 | `concurrency` | `3` | Items sent to MoviePilot at the same time, 1–8. Too many may hit TMDB's rate limit | MoviePilot → Connection → **Items to scrape at once** (同時刮削幾項) |
 | `path_mappings` | `[]` | When the two see different paths: Mi302's path (`from`) → MoviePilot's path (`to`) | MoviePilot → Connection → **Path mappings** (路徑對應), one per line as `Mi302 path => MoviePilot path` |
@@ -239,7 +239,7 @@ Probing the videos behind strm files with ffprobe and writing `X-mediainfo.json`
 
 ## webdav
 
-A read-only WebDAV share: players browse 115 directly at `http://<host>:<port>/dav/`, and playback is a 302 to the 115 direct link. Change it under **WebDAV** on the **Settings** tab (設定) and click **Save settings** (儲存設定); it takes effect immediately. See [Playback](Playback#webdav).
+A read-only WebDAV share: players browse 115 directly at `http://<host>:<port>/dav/`, and playback is a 302 to the 115 direct link. Change it under **WebDAV** on the **Settings** tab (設定): the switches are saved as soon as they are switched; for the folder, click **Save settings** (儲存設定). It takes effect immediately. See [Playback](Playback#webdav).
 
 | Key | Default | Meaning | In the web page |
 | --- | --- | --- | --- |
@@ -259,7 +259,7 @@ The Aliyun Drive (阿里雲盤) open platform, used by [Rapid upload from Aliyun
 
 ## redirect
 
-How strm contents are handled at playback, mainly for strm files made by other tools (for example alist URLs or local paths). For fields on the Settings tab, click **Save settings** at the bottom of the page. See [Playback](Playback).
+How strm contents are handled at playback, mainly for strm files made by other tools (for example alist URLs or local paths). On the Settings tab, switches are saved as soon as they are switched; for the other fields, click **Save settings** at the bottom of the page. See [Playback](Playback).
 
 | Key | Default | Meaning | In the web page |
 | --- | --- | --- | --- |

@@ -228,7 +228,7 @@ Players then show the Chinese name, and the person record carries the original n
 
 The card shows counts of people, people with a Chinese name, not yet checked and checked without result, how many names came from each source, the last run and any error. Without MoviePilot it notes that only Wikidata can be used.
 
-After you turn the switch off and click **Save settings** (儲存設定), players show original names right away and background lookups stop. Names already found stay in the database.
+After you turn the switch off (it is saved as soon as it is switched), players show original names right away and background lookups stop. Names already found stay in the database.
 
 ## Chinese genre names
 
