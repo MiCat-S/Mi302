@@ -2,7 +2,7 @@
 
 This page covers logging in to 115 Cloud (115 網盤), turning 115 folders into local `.strm` files, how incremental sync, full sync, deletion and the circuit breaker work, how to browse folders on 115 and hand a wrong one to MoviePilot, how to transfer other people's 115 shares, how to rapid-upload from Aliyun Drive, and how to empty the 115 recycle bin. The web admin page is only in Traditional Chinese, so button and field names below are given in English with the original label in parentheses.
 
-The **115 Cloud** tab has seven buttons at the top: **Account** (帳號), **Sync** (同步), **Offline download** (離線下載), **Transfer shares** (轉存分享), **Aliyun rapid upload** (阿里雲盤秒傳), **Organise 115** (整理 115 網盤) and **Recycle bin** (回收站). Each one shows only its group of cards, and the tab reopens on the one you looked at last. **Sync** holds the **Sync tasks** (同步任務), **Sync** (同步) and **Sync options** (同步選項) cards. **Browse 115** (瀏覽 115) is a separate page in the sidebar.
+The **115 Cloud** tab has six buttons at the top: **Account** (帳號), **Sync** (同步), **Offline download** (離線下載), **Transfer shares** (轉存分享), **Aliyun rapid upload** (阿里雲盤秒傳) and **Recycle bin** (回收站). Each one shows only its group of cards, and the tab reopens on the one you looked at last. **Sync** holds the **Sync tasks** (同步任務), **Sync** (同步; shown once there is at least one sync task) and **Sync options** (同步選項) cards. **Browse 115** (瀏覽 115) and **Organise 115** (整理 115 網盤) are the first two buttons of the **Tools** tab (整理).
 
 ## Logging in to 115
 
@@ -111,11 +111,11 @@ Mi302 picks the address in this order:
 2. The address in your browser's address bar the last time you opened the 115 Cloud tab or started a sync. So open the admin page with an address players can reach, such as `http://192.168.1.10:8096`, not `localhost`.
 3. Otherwise `http://127.0.0.1:<port>`.
 
-The address in use is shown on the **Sync** card (同步) as "server address in strm" (strm 內的伺服器位址). Behind a reverse proxy, or for access from outside your network, set the public address. See [Playback](Playback).
+The address in use is shown on the **Sync options** card (同步選項), right under that field, as "Current address in strm files: …" (現在 strm 裡的網址：…). Behind a reverse proxy, or for access from outside your network, set the public address. See [Playback](Playback).
 
 After you change the server URL or the file-name option and save, Mi302 rewrites the existing strm files in the background, and the save message says so. This only reads and writes local files: it makes no requests to 115 and needs no sync or rescan. The pickcode does not change, so existing media info is kept. Only strm files that Mi302 created inside the sync task folders are changed; strm files from other tools (other URLs, local paths) are left alone.
 
-Next to the address on the **Sync** card there is **Rewrite existing strm to this address** (把現有 strm 改成這個網址), to run it by hand at any time, for example when the setting is empty and you opened the admin page from a new address. The line below it shows how many files the last rewrite changed. While it runs you can click **Stop** (停止): what is rewritten stays, and running it again continues with the rest.
+Next to that address on the **Sync options** card there is **Rewrite existing strm to this address** (把現有 strm 改成這個網址), to run it by hand at any time, for example when the setting is empty and you opened the admin page from a new address. The line below it shows how many files the last rewrite changed. While it runs you can click **Stop** (停止): what is rewritten stays, and running it again continues with the rest.
 
 When a file on 115 is replaced (another file in the same place, so the pickcode changes), sync rewrites the strm file and deletes the old `X-mediainfo.json` so it gets probed again. See [Media Info](Media-Info).
 
@@ -342,7 +342,7 @@ Limits:
 
 ## Browsing 115
 
-The **Browse 115** (瀏覽 115) page in the sidebar shows what is inside folders on 115. The first time it opens at the 115 folder of the first sync task (or at the root when there are no sync tasks), and afterwards where you left off; **Back to the sync folder** (回到同步目錄) returns to the start. Click a folder to open it; click any part of the path at the top, or **Up** (上一層), to go back. Each folder you open costs one directory listing on 115.
+**Browse 115** (瀏覽 115), the first button of the **Tools** tab (整理), shows what is inside folders on 115. The first time it opens at the 115 folder of the first sync task (or at the root when there are no sync tasks), and afterwards where you left off; **Back to the sync folder** (回到同步目錄) in the card's header returns to the start. Click a folder to open it; click any part of the path at the top, or **Up** (上一層), to go back. Each folder you open costs one directory listing on 115.
 
 - Subfolders: click the name to open one. **Organise…** (整理…) on the right adds that folder to **Organise 115** (整理 115 網盤).
 - Videos: size, upload time, and what Mi302's library made of them.
@@ -358,7 +358,7 @@ Marks next to a video:
 | strm exists, not scanned yet (有 strm，還沒掃描) | Synced to a strm, not yet picked up by a library scan |
 | Not in the library (no strm) (不在媒體庫（沒有 strm）) | Inside a sync folder but without a strm, for example smaller than the size limit in the sync options, or not synced yet |
 
-If a folder looks wrong, click **Organise this folder…** (整理這個資料夾…), or **Organise…** on a subfolder: it is pinned at the top of the **Organise 115** card on the 115 tab and marked **Added to organise** (已加進整理) here, so you can keep browsing and pick more. When done, **Go organise (N)** (去整理) at the top of the page takes you to that card, where MoviePilot renames, moves and scrapes them on 115, again with a preview before anything runs; see [Organising 115](#organising-115). Reorganisation progress is shown on this page too.
+If a folder looks wrong, click **Organise this folder…** (整理這個資料夾…), or **Organise…** on a subfolder: it is pinned at the top of **Organise 115**, the next button on the same tab, and marked **Added to organise** (已加進整理) here, so you can keep browsing and pick more. When done, switch to **Organise 115**, where MoviePilot renames, moves and scrapes them on 115, again with a preview before anything runs; see [Organising 115](#organising-115). Reorganisation progress is shown here too.
 
 ## Organising 115
 
@@ -370,7 +370,7 @@ Videos organised by MoviePilot are named after its rename format, for example `�
 /TV/Drama/大道朝天 (2024) {tmdbid=…}/Season 1/10.xxx.mp4      ← the folder is fine, only file names are not
 ```
 
-The **Organise 115** (整理 115 網盤) card on the 115 tab finds these, hands each whole folder to MoviePilot, or deletes what you don't want. **Recognition and naming are done by MoviePilot**: Mi302 does not judge names itself and does not guess TMDB IDs, types or seasons. It needs the MoviePilot connection set up on the MoviePilot tab (the API token is enough on V3; older versions need an administrator's username and password), and previewing or organising also needs a 115 login.
+The **Organise 115** (整理 115 網盤) card on the **Tools** tab (整理) finds these, hands each whole folder to MoviePilot, or deletes what you don't want. **Recognition and naming are done by MoviePilot**: Mi302 does not judge names itself and does not guess TMDB IDs, types or seasons. It needs the MoviePilot connection set up on the MoviePilot tab (the API token is enough on V3; older versions need an administrator's username and password), and previewing or organising also needs a 115 login.
 
 ### What is listed
 
@@ -506,7 +506,7 @@ The **Duplicates and big files** card (重複和大檔案) on the **Tools** tab 
 
 ### Deleting
 
-- A bar above the list has **Tick all as suggested** (全部照建議勾選; on Big files, **Tick everything that matches**) and **Untick all** (全部取消勾選), which work on every tab and include pages you have not opened, plus a **Delete ticked** button that shows how many files are ticked and their total size (刪除勾選的 N 個). The same button is repeated below the list.
+- A bar above the list, which stays in view while you scroll, has **Tick all as suggested** (全部照建議勾選; on Big files, **Tick everything that matches**) and **Untick all** (全部取消勾選), which work on every tab and include pages you have not opened, plus the **Delete ticked** button, which shows how many files are ticked and their total size (刪除勾選的 N 個).
 - With a search, **Tick all as suggested** ticks only the groups that match it, and deleting removes only the ticked files in those groups; groups the search did not find are left alone. The confirmation names the search.
 - **Delete ticked** (刪除勾選的) handles every group on the current tab, including pages you have not opened; **Delete ticked in this group** (刪這一組勾選的) handles one group. The confirmation shows the count and size, and more than 50 files asks a second time. Every duplicate group must keep at least one copy (big files need not).
 - Files go to the 115 recycle bin and can be restored there, until the bin is emptied (see [115 recycle bin](#115-recycle-bin)). One request handles up to a hundred files.
@@ -566,7 +566,7 @@ While the breaker is open:
 - Playback does not go through the breaker and still fetches direct links from 115.
 - The breaker state is stored in the database: after Mi302 restarts (an update, a reboot) the cooldown keeps counting, so it does not go straight back to hitting 115.
 
-The notice appears on the Account cards of the 115 Cloud and Overview tabs and on the **Media info** card (媒體資訊) of the Tools tab.
+The notice appears on the Account cards of the 115 Cloud and Overview tabs and on the **Media info** card (媒體資訊) of the Libraries tab.
 
 For one hour after recovering from rate limiting, media-info probing runs slower: for the first 30 minutes the interval between direct-link requests is 4 times longer and the hourly cap is a quarter, for the next 30 minutes 2 times and a half, then back to normal. Sync spaces its metadata downloads out by the same factor and is otherwise not slowed down. The Media info card says it is slowing down while this lasts.
 

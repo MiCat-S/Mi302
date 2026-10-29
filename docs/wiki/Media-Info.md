@@ -34,7 +34,7 @@ For `X.strm` (or a local video `X.mkv`), Mi302 reads `X-mediainfo.json` from the
 
 ## Probing with ffprobe
 
-For videos without a json file, Mi302 can probe the file itself with ffprobe. The settings are in the collapsed **Settings** section (設定) of the **Media info** card (媒體資訊) on the **Tools** tab (整理). There are two modes, and both can be on.
+For videos without a json file, Mi302 can probe the file itself with ffprobe. The settings are in the collapsed **Settings** section (設定) of the **Media info** card (媒體資訊) on the **Libraries** tab (媒體庫). There are two modes, and both can be on.
 
 ### Probe on open
 

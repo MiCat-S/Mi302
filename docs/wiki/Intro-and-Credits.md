@@ -59,7 +59,7 @@ These are computed when a player asks. A newly learned intro shows up the next t
 
 SenPlayer reads the Emby chapter markers (the first row above). To test:
 
-1. Make sure **Learn intros and credits and send them to players** (學片頭片尾並給播放器) in the collapsed **Settings** section (設定) of the **Intro and credits** card (片頭片尾) on the **Tools** tab (整理) is on (it is by default).
+1. Make sure **Learn intros and credits and send them to players** (學片頭片尾並給播放器) in the collapsed **Settings** section (設定) of the **Intro and credits** card (片頭片尾) on the **Libraries** tab (媒體庫) is on (it is by default).
 2. In SenPlayer, open an episode of a series that has an intro and let it play normally for a few seconds.
 3. Inside the intro zone (the first 10 minutes, or the first 25% for short episodes), skip forward past the intro in a single jump of 15 seconds to 3 minutes, for example by dragging the progress bar.
 4. Keep playing for 10 to 20 seconds after the jump so SenPlayer reports the new position.
@@ -72,7 +72,7 @@ To test credits, stop playback or move to the next episode within the last 5 min
 
 ## The Intro and credits card
 
-On the **Intro and credits** sub-tab of the **Tools** tab:
+On the **Intro and credits** sub-tab of the **Libraries** tab:
 
 - The numbers at the top are seasons learned (學到的季), episodes with records (有紀錄的集) and seasons set by hand (手動設定的季).
 - The search box finds every season of a series by title, including seasons nothing has been learned for yet. It matches the title, original title, Simplified or Traditional characters, full pinyin and pinyin initials, for example `qyn`.

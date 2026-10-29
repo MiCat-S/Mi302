@@ -81,7 +81,7 @@ These live in the database `<data_dir>/library.db`, not in the config file, and 
 | `backup_keep` | `7` | Daily automatic backups to keep, 0–90; 0 = no automatic backups | Settings → Backup (備份) → **Keep this many** (保留幾份) |
 | `chinese_people` | `true` | Show Chinese names for cast and crew | Settings → Chinese (中文化) → **Show Chinese names for cast and crew** (演職人員顯示中文名) |
 | `chinese_genres` | `true` | Show genres in Chinese (Action → 动作), Traditional converted to Simplified; turning it off takes effect after a rescan | Settings → Chinese → **Show genres in Chinese** (類型顯示中文) |
-| `intro_skip` | `true` | Learn intros and credits from playback, for players' "skip intro" | Tools tab (整理) → Intro and credits (片頭片尾) → Settings (設定) → **Learn intros and credits and send them to players** (學片頭片尾並給播放器) |
+| `intro_skip` | `true` | Learn intros and credits from playback, for players' "skip intro" | Libraries tab (媒體庫) → Intro and credits (片頭片尾) → Settings (設定) → **Learn intros and credits and send them to players** (學片頭片尾並給播放器) |
 | `allow_download` | `true` | Players may download videos (login required). When off, players show no download option and the download URL is refused | Settings → Playback (播放) → **Allow players to download videos** (允許播放器下載影片) |
 | `update_check` | `true` | Check GitHub for a new version every 6 hours and show a notice on every page when there is one. When off, **Check for updates** (檢查更新) on the web page still works | Version card in the sidebar → Version and updates (版本與更新) → **Check for updates automatically** (自動檢查更新) |
 | `update_proxy` | empty | Proxy for update checks and updates (git and dependency installs), `http://` or `socks5://`, e.g. `http://127.0.0.1:7890`; empty means a direct connection | Version card in the sidebar → Version and updates → **Cannot reach GitHub: proxy, GitHub accelerator** (連不上 GitHub：代理、GitHub 加速) |
@@ -193,7 +193,7 @@ Scraping is delegated to MoviePilot. See [MoviePilot](MoviePilot).
 | `fill_after_full_sync` | `false` | After each full sync, send every series with a tmdbid to MoviePilot as a subscription to fill missing episodes | MoviePilot → Fill missing episodes (補全缺集) → Settings (設定) → **Fill after full sync** (全量同步後自動補全) |
 | `fill_interval` | `60` | Seconds between new subscriptions when filling missing episodes (each one makes MoviePilot search all sites; too many at once gets blocked by Cloudflare), 0–3600, 0 = no gap | MoviePilot → Fill missing episodes (補全缺集) → Settings (設定) → **Seconds between new subscriptions** (兩個新訂閱之間隔幾秒) |
 | `fill_max_missing` | `0` | When filling missing episodes, a season missing more episodes than this (compared with TMDB) gets no subscription, for example a long anime where you only kept a few episodes; 0 = no limit | MoviePilot → Fill missing episodes (補全缺集) → Settings (設定) → **Skip seasons missing more than** (缺超過幾集的季不補) |
-| `rename_plugin` | `true` | When organising 115, let MoviePilot's **Mi302 Organizer** plugin work out the names for previews (from 1.1.0) and rename rename-only folders directly (it must be installed and enabled in MoviePilot; without it MoviePilot's organise preview and flow are used) | 115 Cloud → Organise 115 → **Use MoviePilot's Mi302 Organizer plugin for names and renames** |
+| `rename_plugin` | `true` | When organising 115, let MoviePilot's **Mi302 Organizer** plugin work out the names for previews (from 1.1.0) and rename rename-only folders directly (it must be installed and enabled in MoviePilot; without it MoviePilot's organise preview and flow are used) | Tools (整理) → Organise 115 → **Use MoviePilot's Mi302 Organizer plugin for names and renames** |
 | `timeout` | `300` | Maximum seconds to wait for each scraped item (and other MoviePilot requests without their own timeout), 10–3600 | File only |
 | `concurrency` | `3` | Items sent to MoviePilot at the same time, 1–8. Too many may hit TMDB's rate limit | MoviePilot → Connection → **Items to scrape at once** (同時刮削幾項) |
 | `path_mappings` | `[]` | When the two see different paths: Mi302's path (`from`) → MoviePilot's path (`to`) | MoviePilot → Connection → **Path mappings** (路徑對應), one per line as `Mi302 path => MoviePilot path` |
@@ -224,16 +224,16 @@ Connects to qBittorrent: torrents that have been downloading with no speed for t
 
 ## mediainfo
 
-Probing the videos behind strm files with ffprobe and writing `X-mediainfo.json`. In the collapsed **Settings** section (設定) of the **Media info** card (媒體資訊) on the **Tools** tab (整理), the switches are saved as soon as they are switched; for the number fields, click **Save settings** (儲存設定). See [Media Info](Media-Info).
+Probing the videos behind strm files with ffprobe and writing `X-mediainfo.json`. In the collapsed **Settings** section (設定) of the **Media info** card (媒體資訊) on the **Libraries** tab (媒體庫), the switches are saved as soon as they are switched; for the number fields, click **Save settings** (儲存設定). See [Media Info](Media-Info).
 
 | Key | Default | Meaning | In the web page |
 | --- | --- | --- | --- |
-| `enabled` | `false` | Batch probing (picking videos to probe in the web page, and probing after sync). When off, existing `X-mediainfo.json` files are still read | Tools → Media info → Settings → **Batch probing** (批次探測) |
-| `after_sync` | `true` | Probe new strm files after a sync; needs batch probing | Tools → Media info → Settings → **Probe new strm files after sync** (同步產生新的 strm 後自動探測) |
-| `on_demand` | `true` | Probe a movie or episode in the background when a player opens it | Tools → Media info → Settings → **Probe when a video is opened** (打開影片時自動探測) |
-| `concurrency` | `2` | Items probed at the same time, 1–3. 115 allows at most 3 connections at once | Tools → Media info → Settings → **Items to probe at once** (同時探測幾項) |
-| `interval` | `1.0` | Minimum seconds between direct-link requests to 115, 0.5–60 | Tools → Media info → Settings → **Direct-link interval (seconds)** (取直鏈間隔（秒）) |
-| `hourly_limit` | `300` | Maximum direct-link requests to 115 per hour; 0 = no limit, at most 100000 | Tools → Media info → Settings → **Maximum per hour** (每小時最多幾次) |
+| `enabled` | `false` | Batch probing (picking videos to probe in the web page, and probing after sync). When off, existing `X-mediainfo.json` files are still read | Libraries → Media info → Settings → **Batch probing** (批次探測) |
+| `after_sync` | `true` | Probe new strm files after a sync; needs batch probing | Libraries → Media info → Settings → **Probe new strm files after sync** (同步產生新的 strm 後自動探測) |
+| `on_demand` | `true` | Probe a movie or episode in the background when a player opens it | Libraries → Media info → Settings → **Probe when a video is opened** (打開影片時自動探測) |
+| `concurrency` | `2` | Items probed at the same time, 1–3. 115 allows at most 3 connections at once | Libraries → Media info → Settings → **Items to probe at once** (同時探測幾項) |
+| `interval` | `1.0` | Minimum seconds between direct-link requests to 115, 0.5–60 | Libraries → Media info → Settings → **Direct-link interval (seconds)** (取直鏈間隔（秒）) |
+| `hourly_limit` | `300` | Maximum direct-link requests to 115 per hour; 0 = no limit, at most 100000 | Libraries → Media info → Settings → **Maximum per hour** (每小時最多幾次) |
 | `timeout` | `300` | Maximum seconds per item, 10–3600 | File only |
 | `ffprobe` | `ffprobe` | Path to ffprobe | File only |
 
