@@ -22,16 +22,18 @@ If the `users` list in the config file already contains accounts, Mi302 creates 
 
 ## 3. Follow the Overview checklist
 
-After signing in you land on the **Overview** page (概覽). Until setup is done, a **Getting started** card (開始設定) at the top lists these steps:
+After signing in you land on the **Overview** page (概覽). At the top is the path from 115 to your player in five steps: **115 account** (115 帳號), **Sync** (同步), **Scrape** (刮削, optional), **Libraries** (媒體庫) and **Player** (播放器). Each step has a status dot and a one-line summary: a hollow circle means not done yet, green means done, blue means running, orange needs a look, and red means something is wrong. A step that isn't done has a button that takes you to the right page; the step to do now is highlighted in blue.
 
-| Step | Checked when |
+The setup order, and when each step counts as done:
+
+| Step | Done when |
 | --- | --- |
-| Create a library (建立媒體庫) | At least one library exists |
-| Log in to 115 (登入 115) | 115 is logged in |
-| Add a sync task and sync (新增同步任務並同步) | At least one sync task has finished its first sync |
-| Set up MoviePilot scraping, optional (設定 MoviePilot 刮削（選用）) | The MoviePilot connection details are filled in |
+| Libraries (媒體庫) | At least one library exists |
+| 115 account (115 帳號) | 115 is logged in |
+| Sync (同步) | At least one sync task has finished its first sync |
+| Scrape, optional (刮削) | The MoviePilot connection details are filled in |
 
-Each unfinished step has a **Go** button (前往) that takes you to the right page. Once the first three steps are done, the card no longer appears. The sections below follow the same order.
+Once the first three are done, the **Player** step shows the address to enter in your player. The sections below follow the same order.
 
 ## 4. Create a library
 
@@ -80,7 +82,7 @@ From then on, new `.strm` files created by sync are sent to MoviePilot for scrap
 
 In Infuse, VidHub, SenPlayer, the official Emby apps or another player, add an **Emby** server:
 
-- Address: `http://<host>:8096`, without `/web`. The **Connect in your player** card (在播放器裡連線) on the Overview page shows this address with a copy button. It shows the address you used to open the web page; if you opened it via `localhost`, use the machine's LAN IP instead.
+- Address: `http://<host>:8096`, without `/web`. The **Player** step (播放器) on the Overview page shows this address (without `http://`) with a copy button. It shows the address you used to open the web page; if you opened it via `localhost`, use the machine's LAN IP instead.
 - Account: the administrator account or an account created on the **Users** page (使用者).
 
 The server name shown in players is set under **Settings** (設定) → **Server name** (伺服器名稱); the default is `Emby Server`. To watch away from home, see [Playback](Playback).

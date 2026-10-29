@@ -17,9 +17,11 @@
 :root{
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","PingFang SC","Hiragino Sans","Segoe UI Variable Text","Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC","Source Han Sans TC","Noto Sans CJK SC","Source Han Sans SC","WenQuanYi Micro Hei",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Cascadia Mono",monospace;
-  --bg:#f5f5f7;--panel:#fff;--panel2:#f5f5f7;--line:rgba(60,60,67,.16);--line-strong:rgba(60,60,67,.3);--fg:#1d1d1f;--muted:#6e6e73;
-  --accent:#0071e3;--accent-fg:#fff;--accent-soft:rgba(0,113,227,.1);--ring:rgba(0,113,227,.28);  /* 藍、綠字在淡底上的對比要到 4.5 */
-  --ok:#1f8a3f;--ok-soft:rgba(52,199,89,.14);--warn:#a65b00;--warn-soft:rgba(255,149,0,.14);--danger:#d70015;--danger-soft:rgba(255,59,48,.12);
+  --bg:#f5f5f7;--panel:#fff;--panel2:#f5f5f7;--line:rgba(60,60,67,.16);--line-strong:rgba(60,60,67,.3);--fg:#1d1d1f;--muted:#636366;
+  /* 字和底的對比都要到 4.5（淡底上的標籤、頁面灰底上的連結也算）：連結、藍字用 accent，白字的藍底按鈕用 accent-fill，白字的紅底用 danger-fill */
+  --accent:#0066cc;--accent-fill:#0071e3;--accent-fg:#fff;--accent-soft:rgba(0,102,204,.1);--ring:rgba(0,113,227,.28);
+  --danger-fill:#d70015;
+  --ok:#1a7f37;--ok-soft:rgba(52,199,89,.14);--warn:#a65b00;--warn-soft:rgba(255,149,0,.14);--danger:#d70015;--danger-soft:rgba(255,59,48,.12);
   --switch-on:#34c759;--seg:rgba(120,120,128,.14);--seg-on:#fff;--glass:rgba(255,255,255,.72);
   --shadow:0 0 0 .5px rgba(0,0,0,.02);--r:14px;--r-sm:9px;
   /* 間距照 4 的倍數：同一組內 12、卡片和格子之間 16、卡片裡分段 24；說明文字一行最多約 45 個中文字 */
@@ -30,9 +32,9 @@
   color-scheme:light dark;accent-color:var(--accent);  /* 瀏覽器畫的下拉選單、捲軸、核取方塊跟著深淺色和主色 */
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#131315;--panel:#1c1c1e;--panel2:#2a2a2d;--line:rgba(84,84,88,.6);--line-strong:rgba(84,84,88,.9);--fg:#f2f2f7;--muted:#98989f;
-  --accent:#0a84ff;--accent-fg:#fff;--accent-soft:rgba(10,132,255,.18);--ring:rgba(10,132,255,.4);
-  --ok:#30d158;--ok-soft:rgba(48,209,88,.16);--warn:#ff9f0a;--warn-soft:rgba(255,159,10,.16);--danger:#ff453a;--danger-soft:rgba(255,69,58,.16);
+  --bg:#131315;--panel:#1c1c1e;--panel2:#2a2a2d;--line:rgba(84,84,88,.6);--line-strong:rgba(84,84,88,.9);--fg:#f2f2f7;--muted:#a1a1a6;
+  --accent:#2997ff;--accent-fill:#0071e3;--accent-fg:#fff;--accent-soft:rgba(41,151,255,.14);--ring:rgba(41,151,255,.4);
+  --ok:#30d158;--ok-soft:rgba(48,209,88,.16);--warn:#ff9f0a;--warn-soft:rgba(255,159,10,.16);--danger:#ff6961;--danger-soft:rgba(255,69,58,.16);
   --switch-on:#30d158;--seg:rgba(120,120,128,.24);--seg-on:#636366;--glass:rgba(28,28,30,.76);
   --shadow:none;
 }}
@@ -84,10 +86,10 @@ p.hint:not(.row),.hint>p,.field>small,.switch .lbl{max-width:var(--measure)}
 .btn:hover{background:var(--panel2)}
 .btn:active{box-shadow:none;filter:brightness(.97)}
 .btn:disabled{opacity:.5;cursor:default;box-shadow:none}
-.btn.primary{background:var(--accent);border-color:transparent;color:var(--accent-fg);font-weight:600;box-shadow:none}
-.btn.primary:hover{filter:brightness(1.08)}
+.btn.primary{background:var(--accent-fill);border-color:transparent;color:var(--accent-fg);font-weight:600;box-shadow:none}
+.btn.primary:hover{filter:brightness(.92)}  /* 滑過時變深一點，白字的對比不降 */
 .btn.danger{color:var(--danger)}
-.btn.danger.solid{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.danger.solid{background:var(--danger-fill);border-color:var(--danger-fill);color:#fff}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--muted);box-shadow:none}.btn.ghost.danger{color:var(--danger)}
 .btn.ghost:hover{background:var(--panel2);color:var(--fg)}
 .btn.sm{padding:4px 10px;font-size:var(--fs-sm);border-radius:7px}
@@ -149,12 +151,13 @@ textarea{resize:vertical;font-family:var(--mono);font-size:var(--fs-sm)}
 .side nav{display:flex;flex-direction:column;gap:2px}
 .side nav a{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;color:var(--fg);font-size:var(--fs-md);font-weight:500;white-space:nowrap}
 .side nav a:hover{background:var(--seg)}
-.side nav a.on{background:var(--accent);color:#fff}
+.side nav a.on{background:var(--accent-fill);color:#fff}
 /* 側欄每個項目一個彩色小方塊圖示（系統設定那樣）：顏色照項目分，選中時不變 */
-.side nav a .i{width:26px;height:26px;padding:5px;border-radius:7px;color:#fff;background:var(--ic,#8e8e93);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1)}
-.side nav a[data-tab=overview]{--ic:#8e8e93}.side nav a[data-tab=libraries]{--ic:#5856d6}.side nav a[data-tab="115"]{--ic:#007aff}
-.side nav a[data-tab=tools]{--ic:#ff9500}.side nav a[data-tab=moviepilot]{--ic:#af52de}
-.side nav a[data-tab=users]{--ic:#34c759}.side nav a[data-tab=logs]{--ic:#636366}.side nav a[data-tab=settings]{--ic:#8e8e93}
+.side nav :is(a,button) .i{width:26px;height:26px;padding:5px;border-radius:7px;color:#fff;background:var(--ic,#8e8e93);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1)}
+.side nav .more{display:none}  /* 「更多」只在窄螢幕的底部標籤列出現 */
+[data-tab=overview]{--ic:#8e8e93}[data-tab=libraries]{--ic:#5856d6}[data-tab="115"]{--ic:#007aff}
+[data-tab=tools]{--ic:#ff9500}[data-tab=moviepilot]{--ic:#af52de}
+[data-tab=users]{--ic:#34c759}[data-tab=logs]{--ic:#636366}[data-tab=settings]{--ic:#8e8e93}
 .side .foot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
 .side .star{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:var(--r-sm);border:1px solid var(--line);color:var(--muted);font-size:var(--fs-sm);font-weight:500}
 .side .star:hover{background:var(--panel2);color:var(--fg)}
@@ -176,19 +179,32 @@ main{min-width:0;padding:32px 40px 80px}
 .side .vercard.new{border-color:transparent;background:var(--accent-soft)}.side .vercard.new .vic,.side .vercard.new .vt b{color:var(--accent)}
 .side .footrow{display:flex;gap:4px}.side .footrow .btn{flex:1;padding:7px 6px;font-size:var(--fs-sm)}
 .updot{width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:auto;flex:none}
-@media (max-width:860px){.side .vercard{width:auto;border:0;padding:8px;background:transparent}.side .vercard.new{background:var(--accent-soft)}
-  .side .vercard .vt{display:none}.side .vercard .updot{position:absolute;top:5px;right:5px;margin:0}
-  .side .footrow{gap:2px}.side .footrow .btn{flex:none;padding:8px}}
 .changes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}.changes li{word-break:break-all}.changes .hint{margin-left:8px;white-space:nowrap}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:var(--gap);min-width:0;scroll-margin-top:16px}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;min-height:56px;padding:8px var(--pad);border-bottom:1px solid var(--line);flex-wrap:wrap}  /* 只有標題、放小按鈕、放一般按鈕的標題列都一樣高 */
 .card-b{padding:var(--pad)}
 .card-f{display:flex;gap:8px;align-items:center;padding:12px var(--pad);border-top:1px solid var(--line);background:var(--panel2);border-radius:0 0 var(--r) var(--r);flex-wrap:wrap}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}.grid2>.card{margin:0}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}  /* 和下面兩欄卡片同一個間距，欄縫才對得齊 */
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px var(--pad)}
-.stat .n{font-size:var(--fs-xl);font-weight:700;letter-spacing:-.02em;line-height:1.2}  /* 比頁面標題小一級，頁面標題才是第一眼看到的 */
-.stat .l{color:var(--muted);font-size:var(--fs-sm);margin-top:2px}
+/* 概覽的管線：115 → 同步 → 刮削 → 媒體庫 → 播放器。每一步一個狀態點和一句現況；第一個還沒做好的必要步驟給藍色按鈕，就是現在該做的那一件 */
+.pipe{list-style:none;margin:0 0 var(--gap);padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.node{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px 18px;min-width:0}
+.node+.node{border-left:1px solid var(--line)}
+.node+.node::before{content:"";position:absolute;left:-6px;top:24px;width:10px;height:10px;background:var(--panel);border-top:1px solid var(--line-strong);border-right:1px solid var(--line-strong);transform:rotate(45deg)}  /* 兩步之間的分隔線上一個箭頭，看得出從左往右流 */
+.node[data-next]{background:var(--accent-soft)}.node[data-next]+.node::before{background:var(--panel)}
+.node:first-child{border-radius:var(--r) 0 0 var(--r)}.node:last-child{border-radius:0 var(--r) var(--r) 0}
+.node .nt{display:flex;align-items:center;gap:8px;color:var(--fg);font-weight:600}
+.node a.nt:hover{color:var(--accent)}
+.node .nt small{color:var(--muted);font-size:var(--fs-xs);font-weight:500}
+.node .ns{color:var(--muted);font-size:var(--fs-sm);line-height:1.5;overflow-wrap:anywhere}
+.node .np{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;max-width:100%}
+.node .np code{white-space:nowrap;word-break:normal;overflow:hidden;text-overflow:ellipsis;max-width:100%}  /* 位址不從中間斷開；太窄時複製按鈕換到下一行 */
+.node .dot{flex:none;width:9px;height:9px;color:var(--muted)}
+.node[data-st=ok] .dot{color:var(--ok)}.node[data-st=busy] .dot{color:var(--accent)}.node[data-st=warn] .dot{color:var(--warn)}.node[data-st=bad] .dot{color:var(--danger)}
+.node[data-st=todo] .dot{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}  /* 還沒做：空心 */
+.node[data-st=off] .dot,.node[data-st=wait] .dot{opacity:.45}
+.node[data-st=busy] .dot{animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.35}}
+@media (pointer:coarse){.node>.btn{min-height:44px;padding-inline:16px}}  /* 概覽上最常按的就是這幾顆，手指要好按 */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--panel2);border-radius:10px;padding:8px 12px;min-width:76px}
 .chip .n{font-weight:600;font-size:var(--fs-lg);letter-spacing:-.012em}.chip .l{color:var(--muted);font-size:var(--fs-xs)}
@@ -226,11 +242,6 @@ details.dupshow[open]>summary::before{transform:rotate(90deg)}
 details.dupshow>summary::-webkit-details-marker{display:none}
 details.dupshow>.list{margin-top:10px;padding-left:14px}
 details.dupshow>summary .acts{display:flex;gap:6px;flex:none;margin-left:auto}  /* 劇那一列的兩顆按鈕一起換行、靠右 */
-.steps{display:grid;gap:8px}
-.step{display:flex;gap:12px;align-items:center}
-.step .num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:var(--fs-sm);font-weight:600;background:var(--seg);flex:none}
-.step.done .num{background:var(--ok-soft);color:var(--ok);border-color:transparent}
-.step.done .txt{color:var(--muted);text-decoration:line-through}
 .qr{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap;padding:var(--gap);border:1px dashed var(--line);border-radius:10px;margin-top:var(--gap)}
 .qr img{width:180px;height:180px;background:#fff;border-radius:8px;padding:6px}
 .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;display:inline-block;flex:none}
@@ -295,30 +306,48 @@ dialog::backdrop{background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(6px);ba
 dialog .card-b{max-height:70vh;overflow:auto}
 #pickList>button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 #pickList>button:hover,#pickList>button:focus-visible{background:var(--panel2)}
+/* 窄螢幕的「更多」：從下面出來的清單，一列至少 48 高，拇指好按 */
+dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-radius:16px 16px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet .grp{display:flex;flex-direction:column;padding:6px}
+.sheet .grp+.grp{border-top:1px solid var(--line)}
+.sheet .grp>:is(a,button){display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 10px;border:0;border-radius:10px;background:none;color:var(--fg);font:inherit;font-size:var(--fs-base);text-align:left;cursor:pointer}
+.sheet .grp>:is(a,button):active,.sheet .grp>:is(a,button):hover{background:var(--panel2)}
+.sheet .grp>:disabled{opacity:.5}
+.sheet .i{width:28px;height:28px;padding:5px;border-radius:7px;color:#fff;background:var(--ic,#8e8e93)}
+.sheet .i.plain{background:none;color:var(--muted)}
+.sheet small{margin-left:auto;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sheet .grp>.danger,.sheet .danger .i.plain{color:var(--danger)}
 #pickList svg{color:var(--muted)}
 #toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:grid;gap:8px;z-index:50;width:min(420px,calc(100vw - 32px))}
 .toast{padding:10px 14px;border-radius:12px;background:rgba(28,28,30,.9);color:#fff;font-size:var(--fs-md);font-weight:500;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.2);animation:tin .2s ease-out}
-.toast.bad{background:var(--danger);color:#fff}
+.toast.bad{background:var(--danger-fill);color:#fff}
 @keyframes tin{from{opacity:0;transform:translateY(6px)}}
 
 @media (max-width:860px){
-  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;background:none}  /* 內容不滿一個畫面時，多的高度給內容，別把上方的分頁列撐高 */
-  .side{position:sticky;top:0;z-index:10;height:auto;flex-direction:row;align-items:center;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);gap:4px}
-  .side .brand{padding:0 6px 0 2px}.side .brand div{display:none}
-  .side nav{flex-direction:row;overflow-x:auto;scrollbar-width:none;flex:1}
-  .side nav::-webkit-scrollbar{display:none}
-  .side nav a{padding:5px 8px}
+  .app{grid-template-columns:minmax(0,1fr);background:none}
+  /* 手機、平板、放大到 200% 的桌面：分頁改成底部的標籤列，拇指搆得到；後四頁和重新啟動、登出收進「更多」 */
+  .side{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:10;height:auto;flex-direction:row;padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));border-right:0;border-top:1px solid var(--line);gap:0}
+  .side .brand,.side .foot,.side nav a.ov{display:none}
+  .side nav{flex-direction:row;flex:1;max-width:560px;margin:0 auto;gap:2px}
+  .side nav :is(a,.more){display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:4px 2px;border:0;border-radius:10px;background:none;color:var(--muted);font:inherit;font-size:var(--fs-xs);font-weight:500;cursor:pointer;position:relative}
+  .side nav :is(a,.more).on{background:none;color:var(--accent)}
+  .side nav a:hover{background:none}
+  .side nav .more.upd::after{content:"";position:absolute;top:5px;left:calc(50% + 10px);width:7px;height:7px;border-radius:50%;background:var(--accent)}  /* 有新版本 */
   h1{font-size:var(--fs-xl)}
   .stat .n{font-size:1.25rem}  /* 頁面標題縮成 24 了，數字跟著小一級 */
-  .side .foot{margin:0;flex-direction:row;align-items:center;gap:2px}.side .foot span{display:none}
-  .side .star{border:0;padding:8px}.side .star .gold{display:none}
-  main{padding:20px 16px 72px}
-  .card{scroll-margin-top:72px}  /* 分頁列變成頂端固定的一列，捲到卡片時別被它蓋住 */
+  main{padding:20px 16px calc(84px + env(safe-area-inset-bottom,0px))}
+  .savebar{bottom:calc(72px + env(safe-area-inset-bottom,0px))}  /* 浮在底部標籤列上面 */
+  #toasts{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .card-h{padding-block:12px}  /* 單欄時卡片不並排，不必對齊高度；標題和按鈕常分成兩行，上下要留空 */
   .grid2{grid-template-columns:1fr}
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pipe{grid-template-columns:minmax(0,1fr)}  /* 窄螢幕上五步改成直的，一步一列 */
+  .node+.node{border-left:0;border-top:1px solid var(--line)}
+  .node+.node::before{left:25px;top:-6px;transform:rotate(135deg)}
+  .node:first-child{border-radius:var(--r) var(--r) 0 0}.node:last-child{border-radius:0 0 var(--r) var(--r)}
+  .node{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:14px 16px}
+  .node>.nt,.node>.ns,.node>.np{grid-column:1}.node>.btn{grid-column:2;grid-row:1 / span 3}
 }
-@media (max-width:520px){.side nav a span{display:none}.side nav a.on span{display:inline}
+@media (max-width:520px){
   .libgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.lib .b,.lib .f{padding-left:10px;padding-right:10px}}
 </style></head><body>
 
@@ -348,7 +377,8 @@ dialog .card-b{max-height:70vh;overflow:auto}
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6-5.38-2.83-5.38 2.83 1.03-6L3.3 9.6l6-.9z"/></symbol>
-  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="var(--accent)" stroke="none"/><path d="M12 9.5l10.5 6.5L12 22.5z" fill="#fff" stroke="none"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="var(--accent-fill)" stroke="none"/><path d="M12 9.5l10.5 6.5L12 22.5z" fill="#fff" stroke="none"/></symbol>
 </svg>
 
 <!-- 首次設定、登入 -->
@@ -395,10 +425,11 @@ dialog .card-b{max-height:70vh;overflow:auto}
       <a href="#libraries" data-tab="libraries" id="nav-libraries" aria-label="媒體庫"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><span>媒體庫</span></a>
       <a href="#115" data-tab="115" id="nav-115" aria-label="115 網盤"><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg><span>115 網盤</span></a>
       <a href="#tools" data-tab="tools" id="nav-tools" aria-label="整理"><svg class="i" aria-hidden="true"><use href="#i-tool"/></svg><span>整理</span></a>
-      <a href="#moviepilot" data-tab="moviepilot" id="nav-moviepilot" aria-label="MoviePilot"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>MoviePilot</span></a>
-      <a href="#users" data-tab="users" id="nav-users" aria-label="使用者"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>使用者</span></a>
-      <a href="#logs" data-tab="logs" id="nav-logs" aria-label="日誌"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>日誌</span></a>
-      <a href="#settings" data-tab="settings" id="nav-settings" aria-label="設定"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span>設定</span></a>
+      <a href="#moviepilot" data-tab="moviepilot" id="nav-moviepilot" class="ov" aria-label="MoviePilot"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>MoviePilot</span></a>
+      <a href="#users" data-tab="users" id="nav-users" class="ov" aria-label="使用者"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>使用者</span></a>
+      <a href="#logs" data-tab="logs" id="nav-logs" class="ov" aria-label="日誌"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>日誌</span></a>
+      <a href="#settings" data-tab="settings" id="nav-settings" class="ov" aria-label="設定"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span>設定</span></a>
+      <button class="more" id="navMore" data-act="more" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg><span>更多</span></button>
     </nav>
     <div class="foot">
       <a class="star" href="https://github.com/MiCat-S/Mi302" target="_blank" rel="noopener" title="Mi302 在 GitHub 上，覺得好用請點個 Star" aria-label="Mi302 在 GitHub，點個 Star"><svg class="i" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub 點個 Star</span><svg class="i gold"><use href="#i-star"/></svg></a>
@@ -418,40 +449,19 @@ dialog .card-b{max-height:70vh;overflow:auto}
     <!-- 概覽 -->
     <section id="tab-overview" class="page hidden" aria-labelledby="nav-overview">
       <div class="page-h">
-        <div><h1>概覽</h1><p class="sub">伺服器、115 同步與刮削的狀態。</p></div>
+        <div><h1>概覽</h1><p class="sub">從 115 到播放器，每一步現在的狀態。</p></div>
         <button class="btn" onclick="loadOverview()"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button>
       </div>
-      <div id="ovStart" class="card hidden">
-        <div class="card-h"><h2>開始設定</h2><span class="hint">完成這幾步就能在播放器裡看片</span></div>
-        <div class="card-b"><div class="steps" id="ovSteps"></div></div>
-      </div>
-      <div class="stats">
-        <div class="stat"><div class="n" id="stMovies">–</div><div class="l">電影</div></div>
-        <div class="stat"><div class="n" id="stSeries">–</div><div class="l">劇集</div></div>
-        <div class="stat"><div class="n" id="stEpisodes">–</div><div class="l">單集</div></div>
-        <div class="stat"><div class="n" id="stSpace">–</div><div class="l">115 已用空間</div></div>
-      </div>
+      <ol class="pipe" id="pipe" aria-label="從 115 到播放器"></ol>
       <div class="grid2">
-        <div class="card">
-          <div class="card-h"><h2>115 帳號</h2><a href="#115/acct" class="btn sm ghost">管理</a></div>
-          <div class="card-b" id="ovAcct"><p class="hint">讀取中…</p></div>
-        </div>
-        <div class="card">
+        <div class="card hidden" id="ovSyncCard">
           <div class="card-h"><h2>115 同步</h2>
-            <div class="row"><button class="btn sm primary" onclick="syncStrm('incremental')">增量同步</button><button class="btn sm" onclick="syncStrm('full')">全量</button></div></div>
+            <div class="row hidden" id="ovSyncBtns"><button class="btn sm primary" onclick="syncStrm('incremental')">增量同步</button><button class="btn sm" onclick="syncStrm('full')">全量</button></div></div>
           <div class="card-b stack"><div class="js-sync"><p class="hint">讀取中…</p></div><p class="hint sp" id="ovSched"></p></div>
         </div>
-        <div class="card">
+        <div class="card hidden" id="ovMpCard">
           <div class="card-h"><h2>MoviePilot 刮削</h2><a href="#moviepilot/scrape" class="btn sm ghost">查看</a></div>
           <div class="card-b js-mp"><p class="hint">讀取中…</p></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><h2>在播放器裡連線</h2></div>
-          <div class="card-b stack">
-            <p class="hint">在 Infuse、VidHub、SenPlayer、Emby 等播放器新增 Emby 伺服器：</p>
-            <dl class="kv"><dt>地址</dt><dd><div class="row"><code class="js-origin"></code><button class="btn sm ghost icon" data-act="copyOrigin" title="複製" aria-label="複製伺服器地址"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button></div></dd>
-              <dt>帳號</dt><dd>在「使用者」頁建立的帳號</dd></dl>
-          </div>
         </div>
       </div>
     </section>
@@ -480,18 +490,19 @@ dialog .card-b{max-height:70vh;overflow:auto}
               <select id="miOrder" onchange="saveMiPrefs(); loadMiTitles(1)"><option value="added">最近加入的先做</option><option value="year_desc">年份新的先做</option><option value="year_asc">年份舊的先做</option><option value="rating">評分高的先做</option><option value="name">照片名</option></select>
               <span class="hint">這次最多</span><input class="w6" id="miLimit" type="number" min="0" value="100" oninput="saveMiPrefs(); miSummary(); queueRetarget()"><span class="hint">支（0 = 全部）</span>
               <button class="btn primary" id="miBtn" onclick="probeMI()">開始提取</button></div>
+            <p class="notice" id="miWhy" hidden></p>
             <p class="hint" id="miSum"></p>
             <div id="miTitles" class="list"></div>
           </div>
           <details class="more" id="miSettings"><summary>設定</summary><div class="in stack">
+          <label class="switch"><input type="checkbox" data-key="mediainfo.on_demand" onchange="saveToggle(this, pollMI)"><span class="track"></span><span class="lbl">打開影片時自動探測<small>播放器打開某部片或某一集時在背景探測它，不等；下次打開就有</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="mediainfo.enabled" onchange="saveToggle(this, pollMI)"><span class="track"></span><span class="lbl">批次探測<small>開了才能在上面「挑選要提取的影片」；關閉時仍會讀現成的 X-mediainfo.json</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="mediainfo.after_sync" onchange="saveToggle(this, pollMI)"><span class="track"></span><span class="lbl">同步產生新的 strm 後自動探測<small>要開批次探測</small></span></label>
           <div class="fields">
             <label class="field"><span>同時探測幾項</span><input type="number" min="1" max="3" data-key="mediainfo.concurrency"><small>1–3，115 同時最多 3 條連線</small></label>
             <label class="field"><span>取直鏈間隔（秒）</span><input type="number" step="0.1" min="0.5" data-key="mediainfo.interval"><small>至少 0.5，太快會被 115 限流</small></label>
             <label class="field"><span>每小時最多幾次</span><input type="number" min="0" data-key="mediainfo.hourly_limit"><small>向 115 取直鏈的上限，0 = 不限；一次提取很多支時保護帳號</small></label>
           </div>
-          <label class="switch"><input type="checkbox" data-key="mediainfo.on_demand" onchange="saveToggle(this, pollMI)"><span class="track"></span><span class="lbl">打開影片時自動探測<small>播放器打開某部片或某一集時在背景探測它，不等；下次打開就有</small></span></label>
-          <label class="switch"><input type="checkbox" data-key="mediainfo.enabled" onchange="saveToggle(this, pollMI)"><span class="track"></span><span class="lbl">批次探測<small>開了才能在上面「挑選要提取的影片」；關閉時仍會讀現成的 X-mediainfo.json</small></span></label>
-          <label class="switch"><input type="checkbox" data-key="mediainfo.after_sync" onchange="saveToggle(this, pollMI)"><span class="track"></span><span class="lbl">同步產生新的 strm 後自動探測<small>要開批次探測</small></span></label>
           <div><button class="btn" onclick="saveFields($('miSettings')).then(pollMI)">儲存設定</button></div>
           </div></details>
         </div>
@@ -596,7 +607,7 @@ dialog .card-b{max-height:70vh;overflow:auto}
           <p class="hint" id="rewriteStat" hidden></p>
           <label class="switch"><input type="checkbox" data-key="p115.strm.include_name"><span class="track"></span><span class="lbl">strm 網址後附上原檔名<small>方便人工辨識，伺服器會忽略這一段；儲存後現有的 strm 會一起改</small></span></label>
         </div>
-        <div class="card-f"><button class="btn primary" onclick="saveFields($('syncOpts'))">儲存同步選項</button></div>
+        <div class="card-f"><button class="btn primary" onclick="saveFields($('syncOpts'))">儲存同步選項</button><span class="hint t-warn js-dirty" aria-live="polite"></span></div>
       </div>
 
       <div class="card" id="olCard" data-sub="offline" role="tabpanel">
@@ -749,10 +760,10 @@ dialog .card-b{max-height:70vh;overflow:auto}
           <div id="ogBar" class="savebar wrap hidden"><div id="ogBatchBar" class="hidden" aria-live="polite"></div>
             <span class="hint grow" id="ogSel" aria-live="polite">「全部整理」一次做完清單上的，有問題的跳過；也可以在每一列右邊單獨整理，或勾選幾個</span>
             <button class="btn sm danger hidden" id="ogStop" onclick="organizeStopAll()">停止</button>
-            <button class="btn primary" id="ogAll" onclick="organizeAll()">全部整理</button>
             <button class="btn" id="ogSelAll" onclick="organizeSelectAll()" title="勾選這一頁（和從瀏覽 115 加進來的）全部">全選</button>
-            <button class="btn" id="ogPreview" onclick="organizePreview()">預覽選取的</button>
-            <button class="btn ghost danger" id="ogDel" onclick="organizeDeleteSelected()" disabled>刪除</button><button class="btn danger solid" id="ogRun" onclick="organizeExecute()" disabled>執行</button></div>
+            <button class="btn hidden" id="ogPreview" onclick="organizePreview()">預覽選取的</button>
+            <button class="btn ghost danger hidden" id="ogDel" onclick="organizeDeleteSelected()" disabled>刪除</button><button class="btn danger solid hidden" id="ogRun" onclick="organizeExecute()" disabled>執行</button>
+            <button class="btn primary" id="ogAll" onclick="organizeAll()">全部整理</button></div>
         </div>
       </div>
 
@@ -809,7 +820,7 @@ dialog .card-b{max-height:70vh;overflow:auto}
             <label class="field"><span>API 令牌</span><input type="text" data-key="moviepilot.api_token"><small>MoviePilot 的「設定 → 系統 → API 令牌」</small></label>
             <label class="field"><span>同時刮削幾項</span><input type="number" min="1" max="8" data-key="moviepilot.concurrency"><small>1–8，預設 3；太多可能被 TMDB 限速</small></label>
           </div>
-          <label class="field"><span>路徑對應</span><textarea id="mpMap" rows="2" placeholder="/media => /mnt/media"></textarea>
+          <label class="field"><span>路徑對應</span><textarea id="mpMap" data-dirty="moviepilot.path_mappings" rows="2" placeholder="/media => /mnt/media"></textarea>
             <small>一行一條：Mi302 的路徑 =&gt; MoviePilot 的路徑。兩邊看到的路徑一樣（例如裝在同一台機器）就不用填。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#路徑對應" target="_blank" rel="noopener">說明</a></small></label>
           <details class="more"><summary>MoviePilot 帳號密碼（V3 不用填；舊版才需要）</summary><div class="in stack">
             <p class="hint">MoviePilot V3 的刮削、補全缺集、整理 115 網盤都接受 API 令牌，不用填。舊版（V2）有些 API 不接受 API 令牌：測試連線、補全或整理時出現「拒絕存取」再填。</p>
@@ -819,7 +830,7 @@ dialog .card-b{max-height:70vh;overflow:auto}
             </div></div></details>
           <p id="mpMsg" aria-live="polite" class="notice hidden"></p>
         </div>
-        <div class="card-f"><button class="btn primary" onclick="saveMP()">儲存</button><button class="btn" onclick="testMP(this)">測試連線</button></div>
+        <div class="card-f"><button class="btn primary" onclick="saveMP()">儲存</button><button class="btn" onclick="testMP(this)">測試連線</button><span class="hint t-warn js-dirty" aria-live="polite"></span></div>
       </div>
       <div class="card" id="mpScrape" data-sub="scrape" role="tabpanel">
         <div class="card-h"><h2>刮削</h2><button class="btn" onclick="scrapeMP()">刮削缺少資料的項目</button></div>
@@ -871,7 +882,7 @@ dialog .card-b{max-height:70vh;overflow:auto}
           </div>
           <p id="qbMsg" aria-live="polite" class="notice hidden"></p>
         </div>
-        <div class="card-f"><button class="btn primary" onclick="saveQB()">儲存</button><button class="btn" onclick="testQB(this)">測試連線</button></div>
+        <div class="card-f"><button class="btn primary" onclick="saveQB()">儲存</button><button class="btn" onclick="testQB(this)">測試連線</button><span class="hint t-warn js-dirty" aria-live="polite"></span></div>
       </div>
       <div class="card" id="qbStalled" data-sub="qb" role="tabpanel">
         <div class="card-h"><h2>沒速度的種子</h2><button class="btn" onclick="checkQB(this)">現在看一次</button></div>
@@ -996,7 +1007,7 @@ dialog .card-b{max-height:70vh;overflow:auto}
       <div class="card" data-sub="strm" role="tabpanel">
         <div class="card-h"><h2>其他工具產生的 strm</h2><span class="hint">strm 內容不是 Mi302 產生的（例如 alist 網址或本機路徑）時才需要</span></div>
         <div class="card-b stack">
-          <label class="field"><span>路徑替換</span><textarea id="rules" rows="3" placeholder="/mnt/115 => http://alist:5244/d/115"></textarea><small>一行一條，格式：原本開頭 =&gt; 替換成</small></label>
+          <label class="field"><span>路徑替換</span><textarea id="rules" data-dirty="redirect.path_rules" rows="3" placeholder="/mnt/115 => http://alist:5244/d/115"></textarea><small>一行一條，格式：原本開頭 =&gt; 替換成</small></label>
           <label class="field maxw280"><span>看不出格式時預設的影片格式</span><input type="text" data-key="redirect.default_container"></label>
           <label class="switch"><input type="checkbox" data-key="redirect.resolve_redirects"><span class="track"></span><span class="lbl">由伺服器先跟著上游的重導向走到底<small>再把最終網址給播放器</small></span></label>
         </div>
@@ -1031,7 +1042,7 @@ dialog .card-b{max-height:70vh;overflow:auto}
           <p class="hint">授權：PolyForm Noncommercial 1.0.0。個人、家庭、學習研究、非營利組織都可以免費使用和修改，<b>不能用在商業用途</b>（例如拿來賣、做成收費服務）。<a href="https://github.com/MiCat-S/Mi302/blob/main/LICENSE.md" target="_blank" rel="noopener">授權全文</a></p>
         </div>
       </div>
-      <div class="savebar" data-sub="general webdav strm zh backup"><button class="btn primary" onclick="saveSettings()">儲存設定</button></div>
+      <div class="savebar" data-sub="general webdav strm zh backup"><span class="hint t-warn grow js-dirty" aria-live="polite"></span><button class="btn primary" onclick="saveSettings()">儲存設定</button></div>
     </section>
   </main>
 </div>
@@ -1090,6 +1101,20 @@ dialog .card-b{max-height:70vh;overflow:auto}
   </div>
   <div class="card-f"><button class="btn" id="srvCheck" onclick="checkUpdate()">檢查更新</button><button class="btn" id="srvRestart" onclick="restartServer()">重新啟動</button><span class="grow"></span><button class="btn" onclick="srvDlg.close()">關閉</button></div>
 </dialog>
+<dialog id="moreDlg" class="sheet" aria-label="更多">
+  <div class="grp">
+    <a href="#moviepilot" data-tab="moviepilot"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span>MoviePilot</span></a>
+    <a href="#users" data-tab="users"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>使用者</span></a>
+    <a href="#logs" data-tab="logs"><svg class="i" aria-hidden="true"><use href="#i-doc"/></svg><span>日誌</span></a>
+    <a href="#settings" data-tab="settings"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span>設定</span></a>
+  </div>
+  <div class="grp">
+    <button onclick="moreDlg.close(); openServer()"><svg class="i plain" aria-hidden="true"><use href="#i-info"/></svg><span>版本與更新</span><small id="moreVerSub"></small></button>
+    <a href="https://github.com/MiCat-S/Mi302" target="_blank" rel="noopener"><svg class="i plain" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub 點個 Star</span></a>
+    <button id="restartMore" onclick="moreDlg.close(); restartServer()"><svg class="i plain" aria-hidden="true"><use href="#i-refresh"/></svg><span>重新啟動</span></button>
+    <button class="danger" onclick="moreDlg.close(); logoutWeb()"><svg class="i plain" aria-hidden="true"><use href="#i-logout"/></svg><span>登出</span></button>
+  </div>
+</dialog>
 <dialog id="delDlg" class="wide" aria-labelledby="delTitle">
   <div class="card-h"><h2 id="delTitle">刪除</h2></div>
   <div class="card-b stack">
@@ -1147,7 +1172,16 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ESC[c]); }
 function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }  // 內容沒變就不重畫
 const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 function chip(n, l, hl) { return `<div class="chip ${hl && n ? 'hl' : ''}"><div class="n">${n}</div><div class="l">${esc(l)}</div></div>`; }
-const failHtml = e => `<p class="notice bad">${esc(e?.message || e)}</p>`;  // 讀取失敗的提示，各處同一種寫法
+// 讀取失敗的提示，各處同一種寫法。還沒登入 115、還沒設定 MoviePilot 不是出錯，是還沒做的那一步：
+// 顯示成一般的空狀態，附上去做的按鈕，不用紅字
+const NEEDS = [
+  [/尚未登入 115/, '還沒登入 115', '登入之後才讀得到 115 上的檔案。', '#115/acct', '去登入'],
+  [/還沒設定 MoviePilot/, '還沒設定 MoviePilot', '填好 MoviePilot 的網址和 API 令牌之後才能用。', '#moviepilot/conn', '去設定'],
+];
+function failHtml(e) {
+  const msg = String(e?.message || e), need = NEEDS.find(([re]) => re.test(msg));
+  return need ? emptyState(...need.slice(1)) : `<p class="notice bad">${esc(msg)}</p>`;
+}
 
 // 計時器都放在 timers 裡，同一個 key 只留最後一個（連點兩下也不會有兩條輪詢）
 const timers = {};
@@ -1337,6 +1371,7 @@ function login() {
   });
 }
 async function logoutWeb() {
+  if (!await ask({title: '登出管理網頁？', text: '下次打開要重新登入。', ok: '登出'})) return;
   try { await api('/Sessions/Logout', {method: 'POST'}); } catch (e) {}
   token = ''; localStorage.removeItem('mi302');
   for (const key of Object.keys(timers)) cancel(key);  // 輪詢都停掉
@@ -1391,7 +1426,7 @@ function route() {
     a.classList.toggle('on', a.dataset.tab === tab);
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  document.querySelector('nav a.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'});  // 窄螢幕上分頁列會橫向捲動
+  $('navMore').classList.toggle('on', !!document.querySelector('nav a.on.ov'));  // 窄螢幕上這一頁收在「更多」裡
   for (const s of document.querySelectorAll('section.page')) s.classList.toggle('hidden', s.id !== 'tab-' + tab);
   document.title = document.querySelector(`nav a[data-tab="${tab}"] span`).textContent + ' · Mi302';
   PAGES[tab]();
@@ -1464,7 +1499,20 @@ function setKey(obj, key, v) { const ks = key.split('.'); let o = obj; ks.slice(
 const dirty = new Set();
 const fieldValue = el => el.type === 'checkbox' ? el.checked : el.value;
 for (const type of ['input', 'change']) {
-  document.addEventListener(type, e => { if (e.target.dataset?.key) dirty.add(e.target.dataset.key); });
+  document.addEventListener(type, e => {
+    const k = e.target.dataset?.key || e.target.dataset?.dirty;
+    if (k) { dirty.add(k); renderDirty(); }
+  });
+}
+// 整張一起存的地方（設定頁的儲存列、卡片底部的儲存）：寫出這一區還有幾項改了沒存；切了就存的開關存好就不算
+function renderDirty() {
+  for (const el of document.querySelectorAll('.js-dirty')) {
+    const fields = el.closest('.card, section.page').querySelectorAll('[data-key], [data-dirty]');
+    const changed = f => !f.dataset.key ? dirty.has(f.dataset.dirty)  // 文字框：動過就算
+      : dirty.has(f.dataset.key) && (f.type === 'checkbox' ? f.checked !== !!getKey(cfg, f.dataset.key) : f.value !== String(getKey(cfg, f.dataset.key) ?? ''));  // 改回原本的值不算
+    const n = new Set([...fields].filter(changed).map(f => f.dataset.key || f.dataset.dirty)).size;
+    el.textContent = n ? `有 ${n} 項改了還沒儲存` : '';
+  }
 }
 window.addEventListener('beforeunload', e => { if (dirty.size && token) { e.preventDefault(); e.returnValue = ''; } });
 function fillFields(only) {
@@ -1492,10 +1540,12 @@ function fillFields(only) {
 }
 async function putSettings(body) {
   cfg = await api('/web/api/settings', {method: 'PUT', body: JSON.stringify(body)});
-  for (const el of document.querySelectorAll('[data-key]')) {
-    const sent = getKey(body, el.dataset.key);
-    if (sent !== undefined && fieldValue(el) === sent) dirty.delete(el.dataset.key);  // 存好的；送出之後又改的留著
+  for (const el of document.querySelectorAll('[data-key], [data-dirty]')) {
+    const key = el.dataset.key || el.dataset.dirty, sent = getKey(body, key);
+    // 存好的；送出之後又改的留著。路徑對應這類文字框送出的是整理過的格式，比不出來，有送出就算存好
+    if (sent !== undefined && (el.dataset.dirty || fieldValue(el) === sent)) dirty.delete(key);
   }
+  renderDirty();
   fillFields(body);
 }
 async function saveToggle(el, after) {
@@ -1517,28 +1567,66 @@ function emptyState(title, text, link, label) {
 
 // ---- 概覽 ----
 async function loadOverview() {
-  api('/Items/Counts').then(c => {
-    $('stMovies').textContent = c.MovieCount; $('stSeries').textContent = c.SeriesCount; $('stEpisodes').textContent = c.EpisodeCount;
-  }).catch(() => {});
+  api('/Items/Counts').then(c => { S.counts = c; renderPipe(); }).catch(() => {});
   const iv = cfg.p115.strm.interval, fi = cfg.p115.strm.full_interval;
   $('ovSched').innerHTML = `<span>自動增量：${iv ? '每 ' + iv + ' 分鐘' : '關閉'}</span><span>自動全量：${fi ? '每 ' + fi + ' 小時' : '關閉'}</span>`;
   // 各區塊各自載入、各自顯示，不等最慢的（115 帳號要問 115）
   const parts = [refreshScan(), pollSync(true), pollMP(),
-    api('/p115/status').then(s => { S.p115 = s; renderAccount(); }).catch(e => { $('ovAcct').innerHTML = failHtml(e); })];
-  for (const p of parts) p.then(renderSteps, renderSteps);
+    api('/p115/status').then(s => { S.p115 = s; S.p115err = null; renderAccount(); }).catch(e => { S.p115err = e.message; renderPipe(); })];
+  for (const p of parts) p.then(renderPipe, renderPipe);
 }
-function renderSteps() {
-  if (!S.sync) return;  // 還不知道有沒有同步任務就先不畫步驟卡，免得閃一下
-  const steps = [
-    ['建立媒體庫', cfg.libraries.length > 0, '#libraries'],
-    ['登入 115', !!S.p115?.logged_in, '#115/acct'],
-    ['新增同步任務並同步', !!(S.sync?.tasks.length && S.sync.tasks.some(t => t.state?.full_at)), '#115/sync'],
-    ['設定 MoviePilot 刮削（選用）', !!S.mp?.enabled, '#moviepilot/conn'],
-  ];
-  const need = steps.slice(0, 3).some(s => !s[1]);
-  $('ovStart').classList.toggle('hidden', !need);
-  $('ovSteps').innerHTML = steps.map(([t, done, link], i) =>
-    `<div class="step ${done ? 'done' : ''}"><span class="num">${done ? '✓' : i + 1}</span><span class="txt grow">${esc(t)}</span>${done ? '' : `<a class="btn sm" href="${link}">前往</a>`}</div>`).join('');
+// 每一步：狀態（ok 好了、busy 正在跑、warn 要看一下、bad 壞了、todo 還沒做、off 選用沒開、wait 讀取中）、一句現況、要做的事
+function pipeNodes() {
+  const p = S.p115, sy = S.sync, r = sy?.result, mp = S.mp, sc = S.scan, cn = S.counts;
+  const node = (key, title, href, st, text, act = '') => ({key, title, href, st, text, act});
+  let acct;
+  if (!p) acct = S.p115err ? node('115', '115 帳號', '#115/acct', 'bad', S.p115err) : node('115', '115 帳號', '#115/acct', 'wait', '讀取中…');
+  else if (!p.logged_in) acct = node('115', '115 帳號', '#115/acct', 'todo', '還沒登入', '去登入');
+  else if (p.cookie_info && !p.cookie_info.valid) acct = node('115', '115 帳號', '#115/acct', 'bad', '登入已失效，要重新掃碼', '重新登入');
+  else if (p.breaker?.tripped) acct = node('115', '115 帳號', '#115/acct', p.breaker.login_bad ? 'bad' : 'warn', p.breaker.message + (p.breaker.login_bad ? '' : '。播放不受影響'), p.breaker.login_bad ? '重新登入' : '');
+  else {
+    const sp = p.account?.space;
+    acct = node('115', '115 帳號', '#115/acct', 'ok', ['已登入', p.account?.user_name, sp?.total ? `已用 ${Math.round(sp.used / sp.total * 100)}%` : ''].filter(Boolean).join('・'));
+  }
+  const kind = r?.mode === 'incremental' ? '增量' : '全量';
+  const sync = !sy ? node('sync', '同步', '#115/sync', 'wait', '讀取中…')
+    : !sy.tasks.length ? node('sync', '同步', '#115/sync', 'todo', '還沒有同步任務', '新增任務')
+    : r.running ? node('sync', '同步', '#115/sync', 'busy', `${kind}同步中…`)
+    : !r.started ? node('sync', '同步', '#115/sync', 'todo', '還沒同步過', '去同步')
+    : r.errors.length ? node('sync', '同步', '#115/sync', 'bad', `上次${kind}同步有 ${r.errors.length} 個錯誤`, '查看')
+    : node('sync', '同步', '#115/sync', 'ok', `上次${kind}同步・${ago(r.finished)}${r.new_files ? `・新增 ${r.new_files}` : ''}`);
+  const m = mp?.result;
+  const scrape = !mp ? node('mp', '刮削', '#moviepilot/scrape', 'wait', '讀取中…')
+    : !mp.enabled ? node('mp', '刮削', '#moviepilot/conn', 'off', '還沒設定 MoviePilot', '去設定')
+    : m.running ? node('mp', '刮削', '#moviepilot/scrape', 'busy', `刮削中 ${m.done + m.failed} / ${m.total}`)
+    : m.failed || m.errors.length ? node('mp', '刮削', '#moviepilot/scrape', 'warn', `上次刮削有 ${m.failed || m.errors.length} 項失敗`, '查看')
+    : node('mp', '刮削', '#moviepilot/scrape', 'ok', m.started ? `交給 MoviePilot・上次 ${ago(m.finished)}` : '交給 MoviePilot，還沒刮削過');
+  scrape.opt = true;
+  const missing = (sc?.libraries || []).reduce((t, l) => t + (l.missing?.length || 0), 0);
+  const lib = !cfg.libraries.length ? node('lib', '媒體庫', '#libraries', 'todo', '還沒有媒體庫', '新增媒體庫')
+    : sc?.scanning ? node('lib', '媒體庫', '#libraries', 'busy', '掃描中…')
+    : missing ? node('lib', '媒體庫', '#libraries', 'warn', `${missing} 個資料夾不存在或是空的`, '查看')
+    : !cn ? node('lib', '媒體庫', '#libraries', 'wait', '讀取中…')
+    : node('lib', '媒體庫', '#libraries', 'ok', `電影 ${cn.MovieCount}・劇集 ${cn.SeriesCount}・單集 ${cn.EpisodeCount}`);
+  const ready = !!p?.logged_in && acct.st !== 'bad' && r?.started && ['ok', 'busy', 'warn'].includes(lib.st);  // 115 限流只停背景同步，播放照常
+  const play = node('play', '播放器', '', ready ? 'ok' : 'off', ready ? '在 Infuse、VidHub 等新增 Emby 伺服器，帳號在「使用者」' : '前面幾步做好，就能在播放器裡看');
+  play.play = true;
+  return [acct, sync, scrape, lib, play];
+}
+function renderPipe() {
+  if (!cfg || !$('pipe')) return;
+  const nodes = pipeNodes(), by = k => nodes.find(n => n.key === k);
+  // 下面的明細卡片只在有東西可看時出現；還沒設定時管線上那一步已經說了
+  $('ovSyncCard').classList.toggle('hidden', !S.sync?.tasks.length);
+  $('ovMpCard').classList.toggle('hidden', !S.mp?.enabled);
+  // 現在該做的那一件：照設定的先後（媒體庫、115、同步）找第一個還沒做或壞了的；都好了再看哪一步有狀況
+  const next = ['lib', '115', 'sync'].map(by).find(n => n.st === 'todo' || n.st === 'bad') || nodes.find(n => n.act && (n.st === 'bad' || n.st === 'warn'));
+  setHtml($('pipe'), nodes.map(n => `<li class="node" data-st="${n.st}"${n === next ? ' data-next' : ''}>`
+    + (n.href ? `<a class="nt" href="${n.href}">` : '<span class="nt">') + `<span class="dot" aria-hidden="true"></span>${esc(n.title)}${n.opt ? '<small>選用</small>' : ''}` + (n.href ? '</a>' : '</span>')
+    + `<p class="ns">${esc(n.text)}</p>`
+    + (n.play ? `<div class="np"><code title="${esc(location.origin)}">${esc(location.protocol === 'https:' ? location.origin : location.host)}</code><button class="btn sm ghost icon" data-act="copyOrigin" title="複製" aria-label="複製伺服器地址">${icon('copy')}</button></div>` : '')
+    + (n.act ? `<a class="btn sm${n === next ? ' primary' : ''}" href="${n.href}">${esc(n.act)}</a>` : '')
+    + '</li>').join(''));
 }
 
 // ---- 媒體庫 ----
@@ -1785,6 +1873,7 @@ async function refreshScan() {
   cancel('scan');  // 好幾個地方會叫它，不能各開一條輪詢
   try { S.scan = await api('/web/api/scan'); } catch (e) { return pollFailed('scan', refreshScan, e); }
   setHtml($('scanSt'), scanHtml(S.scan));
+  renderPipe();
   if (!$('tab-libraries').classList.contains('hidden')) {
     const same = libShape(S.scan) === libsShape && $('libs').querySelectorAll('.lib[data-i]').length === libs.length;
     if (same) updateLibCounts();
@@ -1928,13 +2017,14 @@ function miBlocked() {
   const s = S.mi;
   if (!s) return '讀取中';
   if (!s.ffprobe) return '找不到 ffprobe';
-  if (!s.enabled) return '先在下面的「設定」裡開啟「批次探測」並儲存';
+  if (!s.enabled) return '先在下面的「設定」裡打開「批次探測」';
   if (s.result.running) return '正在提取，等這一批做完';
   return '';
 }
 function miButtons() {
   const why = miBlocked();
   document.querySelectorAll('#miBtn, #miTitles .js-probe').forEach(b => { b.disabled = !!why; b.title = why; });
+  $('miWhy').hidden = !why || why === '讀取中'; $('miWhy').textContent = '現在不能提取：' + why;
 }
 
 // 挑選要提取的影片：篩選、先做哪些、這次最多幾支；清單一次 20 部，照「先做哪些」排
@@ -2127,21 +2217,19 @@ function accountHead(a) {
 function renderAccount() {
   const s = S.p115; if (!s) return;
   const c = s.cookie_info, a = s.account;
-  const space = a?.space?.total ? Math.round(a.space.used / a.space.total * 100) + '%' : '–';
-  $('stSpace').textContent = s.logged_in ? space : '未登入';
   $('qrBtn').innerHTML = icon('qr') + (s.logged_in ? '重新掃碼登入' : '掃碼登入');
   $('qrBtn').className = 'btn ' + (s.logged_in ? '' : 'primary');
   $('logoutBtn').classList.toggle('hidden', !s.logged_in);
   if (!s.logged_in) {
     $('acct').innerHTML = emptyState('還沒登入 115', '按「掃碼登入」，用手機 115 App 掃描確認。');
-    $('ovAcct').innerHTML = emptyState('還沒登入 115', '登入後才能從 115 產生 strm。', '#115/acct', '去登入');
+    renderPipe();
     return;
   }
   // 115 限流或登入失效：背景同步暫停，播放照常
   const brk = s.breaker?.tripped ? `<p class="notice ${s.breaker.login_bad ? 'bad' : 'warn'} mb12">${esc(s.breaker.message)}${s.breaker.login_bad ? '' : '。播放不受影響。'}</p>` : '';
   const head = a ? accountHead(a) : '';
   $('acct').innerHTML = brk + head + accountKv(s) + accountDevices(c);
-  $('ovAcct').innerHTML = brk + head + (c && !c.valid ? '<p class="notice bad mt12">115 登入已失效，請重新掃碼。</p>' : '');
+  renderPipe();
 }
 function accountKv(s) {
   // cookie 和開放平台的狀態、登入方式和時間
@@ -2269,7 +2357,7 @@ async function pollSync(first) {
   S.sync = s;
   if (first || !s.result.running) renderTasks(s.tasks);
   $('base').textContent = s.base_url;
-  $('syncCard').hidden = !s.tasks.length;
+  $('syncCard').hidden = !s.tasks.length; $('ovSyncBtns').classList.toggle('hidden', !s.tasks.length);
   const rw = s.rewrite || {};
   $('rewriteStat').hidden = !(rw.running || rw.finished);
   setHtml($('rewriteStat'), rw.running
@@ -2280,6 +2368,7 @@ async function pollSync(first) {
       (rw.stopped ? '。按了停止，再按一次「把現有 strm 改成這個網址」會接著改剩下的' : '')));
   const html = syncHtml(s);
   for (const el of document.querySelectorAll('.js-sync')) setHtml(el, html);
+  renderPipe();
   const done = syncWatch && !s.result.running && s.result.started === syncWatch;
   if (done) { syncWatch = 0; toast(s.result.errors.length ? '同步完成，有 ' + s.result.errors.length + ' 個錯誤' : '同步完成', s.result.errors.length ? 'bad' : ''); }
   if (s.result.started !== syncWatch) syncWatch = 0;  // 已經換成別次同步
@@ -2369,6 +2458,11 @@ function refreshDupSelection() {
   }, 250);
 }
 function loadDupes() { $('dupKindHint').textContent = DUP_HINT[dupKind]; $('dupPreferRow').classList.toggle('hidden', dupKind !== 'versions'); dupBigUi(); pollDupes(); loadDupGroups(1); }
+// 掃描重複、找空資料夾都要用 115：還沒登入時直接說，別叫人去按一定會失敗的「掃描」。讀不到登入狀態時照舊，讓按鈕自己回報錯誤
+async function logged115() {
+  if (!S.p115) try { S.p115 = await api('/p115/status'); } catch (e) { return true; }
+  return !!S.p115.logged_in;
+}
 async function pollDupes() {
   cancel('dupes');
   let s;
@@ -2377,8 +2471,9 @@ async function pollDupes() {
   S.dupes = s;
   if (document.activeElement !== $('dupPrefer')) $('dupPrefer').value = s.prefer || '1080';
   $('dupPrefer').disabled = j.running;
-  setHtml($('dupStat'), dupStatHtml(s));
-  $('dupScanBtn').disabled = j.running;
+  const out = !j.running && !await logged115();
+  setHtml($('dupStat'), out ? emptyState(...NEEDS[0].slice(1)) : dupStatHtml(s));
+  $('dupScanBtn').disabled = j.running || out;
   for (const b of document.querySelectorAll('.js-dupdel')) if (j.running) b.disabled = true;
   document.querySelectorAll('#dupList .js-delgroup').forEach(b => { b.disabled = j.running; });
   if (j.running) later('dupes', pollDupes);
@@ -2586,8 +2681,9 @@ async function pollEmpty() {
   try { s = await api('/web/api/empty-dirs'); } catch (e) { setHtml($('edStat'), failHtml(e)); return pollFailed('empty', pollEmpty, e); }
   const wasRunning = S.empty?.job.running, j = s.job;
   S.empty = s;
-  setHtml($('edStat'), emptyStatHtml(s));
-  $('edScan').disabled = j.running;
+  const out = !j.running && !await logged115();
+  setHtml($('edStat'), out ? emptyState(...NEEDS[0].slice(1)) : emptyStatHtml(s));
+  $('edScan').disabled = j.running || out;
   if (j.running) { for (const b of document.querySelectorAll('.js-eddel')) b.disabled = true; later('empty', pollEmpty); }
   else if (wasRunning) { edAll = false; edOverrides = {}; loadEmptyList(1); toast(j.kind === 'scan' ? '掃描完成' : '刪除完成', j.errors.length ? 'bad' : ''); }
 }
@@ -2745,6 +2841,7 @@ async function pollMP() {
   try { s = await api('/web/api/moviepilot/status'); } catch (e) { return pollFailed('mp', pollMP, e); }
   S.mp = s;
   for (const el of document.querySelectorAll('.js-mp')) setHtml(el, mpHtml(s));
+  renderPipe();
   if (!$('mpPill').innerHTML || !s.enabled) $('mpPill').innerHTML = s.enabled ? '<span class="pill">已設定</span>' : '<span class="pill">未設定</span>';
   setHtml($('fillNeed'), fillNeedHtml(s));
   setHtml($('fill'), fillHtml(s.fill || {}));
@@ -2889,7 +2986,11 @@ function seriesEmpty(st, filtered) {
   if (filtered && !st.total) return emptyState('沒有符合的劇', `${filtered}：媒體庫裡沒有。換個搜尋的字、媒體庫或年份試試。`);
   if (filtered) return emptyState('這一頁沒有符合的劇', `${filtered}：共 ${st.total} 部，在其他分頁。`);
   if (seriesView === 'missing') {
-    if (!st.missing && !st.pending && !st.mismatch && !st.complete) return emptyState('還沒對照過 TMDB', '按右上角的「檢查缺集」：只查每一季缺哪幾集，不建訂閱、不下載。');
+    if (!st.missing && !st.pending && !st.mismatch && !st.complete) {
+      if (!S.mp?.enabled) return '';  // 上面的「還沒設定 MoviePilot」已經說了
+      if (!st.unchecked && st.notmdb) return emptyState('還沒有可以對照的劇', `${st.notmdb} 部劇沒有 tmdbid，要先刮削才能對照 TMDB。`, '#moviepilot/scrape', '去刮削');
+      return emptyState('還沒對照過 TMDB', '按右上角的「檢查缺集」：只查每一季缺哪幾集，不建訂閱、不下載。');
+    }
     if (st.pending) return emptyState('缺集的劇都交給 MoviePilot 了', `${st.pending} 部在「處理中」分頁，等它下載、整理進媒體庫。`);
     if (st.mismatch) return emptyState('對照過的劇都不缺集', `有 ${st.mismatch} 部的季號和 TMDB 對不上，在「季號對不上」分頁。`);
     if (st.unchecked) return emptyState('對照過的劇都不缺集', `還有 ${st.unchecked} 部沒對照過，在「還沒對照」分頁。`);
@@ -2987,7 +3088,7 @@ async function fillExclude(s, on) {
 }
 // 缺什麼設定：沒設定 MoviePilot 什麼都不能做
 function fillNeedHtml(s) {
-  if (!s.enabled) return '<p class="notice warn">還沒設定 MoviePilot：對照 TMDB、建訂閱都要透過它。<a href="#moviepilot/conn">去「連線」設定</a></p>';
+  if (!s.enabled) return emptyState('還沒設定 MoviePilot', '對照 TMDB、建訂閱都要透過它。', '#moviepilot/conn', '去設定');
   return '';
 }
 // ---- 取消 MoviePilot 裡所有的訂閱 ----
@@ -3477,13 +3578,13 @@ async function organizeAll() {
   const n = (og.total || 0) + (og.pinned?.length || 0), q = $('ogQ').value.trim(), clean = $('ogClean').checked;
   if (!n) return;
   const where = OG_TARGET[og.target] || og.targetPath || '指定的 115 資料夾', maxv = Math.max(0, parseInt($('ogMaxV').value, 10) || 0);
-  if (!await ask({title: `全部整理 ${n} 個？`, text: `${q || $('ogKind').value || $('ogRoot').value ? '清單上符合目前搜尋、同步目錄、種類的，' : '清單上的，'}一個一個請 MoviePilot 預覽，沒問題的直接整理（整理到：${where}）。`
-    + '預覽有問題的跳過：MoviePilot 認不出來、有檔案它不會整理、有要看一下的提醒、認成的季和媒體庫不一樣、連不上目標資料夾；做完列出來給你處理。'
-    + '已經照格式命名的、目標已經有同名檔案的照樣不送。'
-    + ($('ogKind').value === 'held' ? '' : '標了「先不整理」的跳過。') + (maxv ? `一次要送超過 ${maxv} 支影片的（整季或整個資料夾）跳過。` : '')
-    + 'MoviePilot 連不上、途中斷線時，等它恢復再繼續（最多等 15 分鐘）。'
-    + (clean ? '整理完，沒有影片留下的舊資料夾移到 115 回收站。' : '')
-    + '在 Mi302 背景做，關掉網頁也會繼續，可以隨時停止；資料夾多的要很久（115 每秒只能處理幾個請求）。', ok: '開始', danger: true})) return;
+  if (!await ask({title: `全部整理 ${n} 個？`, text:
+    `會做什麼：${q || $('ogKind').value || $('ogRoot').value ? '清單上符合目前搜尋、同步目錄、種類的' : '清單上的'}一個一個請 MoviePilot 預覽，沒問題的直接整理到「${where}」`
+    + (clean ? '；整理完，沒有影片留下的舊資料夾移到 115 回收站' : '') + '。\n\n'
+    + '會跳過：預覽有問題的（MoviePilot 認不出來、有檔案它不會整理、有要看一下的提醒、認成的季和媒體庫不一樣、連不上目標資料夾）、已經照格式命名的、目標已經有同名檔案的'
+    + ($('ogKind').value === 'held' ? '' : '、標了「先不整理」的') + (maxv ? `、一次要送超過 ${maxv} 支影片的（整季或整個資料夾）` : '') + '；做完列出來給你處理。\n\n'
+    + '可以停止：在 Mi302 背景做，關掉網頁也會繼續，隨時按「停止」。MoviePilot 斷線時等它恢復再繼續（最多等 15 分鐘）。資料夾多的要很久（115 每秒只能處理幾個請求）。',
+    ok: `開始整理 ${n} 個`, danger: true})) return;
   try {
     og.batch = (await api('/web/api/115/organize/all', {method: 'POST', body: JSON.stringify({
       q: $('ogQ').value, kind: $('ogKind').value, root: $('ogRoot').value, target: og.target, target_path: og.targetPath, cleanup: clean, max_videos: maxv})})).batch;
@@ -3576,7 +3677,7 @@ function organizeButtons() {
   // 檢查和全部整理不同時跑：兩邊都會改同一批資料夾、同時問 MoviePilot
   const checking = !!og.job?.running, batch = !!og.batch?.running;
   $('ogAll').disabled = !all || running || lack || checking || !!og.deleting;
-  $('ogAll').textContent = `全部整理（${all} 個）`;
+  $('ogAll').textContent = `全部整理（${all} 個）…`;
   $('ogAll').title = checking ? '正在問 MoviePilot 檢查，問完才能全部整理'
     : '清單上符合搜尋、種類的全部（不只這一頁）：一個一個預覽，沒問題的直接整理，有問題的跳過';
   $('ogCheck').disabled = $('ogRecheck').disabled = checking || batch || lack;
@@ -3593,6 +3694,9 @@ function organizeButtons() {
   $('ogDel').title = running ? '整理中不能刪除，做完再刪' : '勾選的整個移到 115 回收站（可以還原）';
   $('ogRun').disabled = !ready.length || running || busy || !!og.deleting;
   $('ogRun').textContent = ready.length ? `執行（${ready.length} 個）` : '執行';
+  const picking = sel.length > 0 && !running;  // 勾了幾個：換成對勾選的動作，「全部整理」先收起來
+  for (const id of ['ogPreview', 'ogDel', 'ogRun']) $(id).classList.toggle('hidden', !picking);
+  $('ogAll').classList.toggle('hidden', picking);
   for (const st of Object.values(og.state)) {  // 每一列自己的預覽、整理
     if (!st.el?.isConnected) continue;
     const off = st.sent || st.busy || running || lack || !!og.deleting, pv = st.el.querySelector('.js-pv-btn'), run = st.el.querySelector('.js-run-btn');
@@ -4418,13 +4522,16 @@ function openServer() {
   srvDlg.showModal();
   loadServer();
 }
+ACTS.more = () => { $('moreVerSub').textContent = $('verSub').textContent; moreDlg.showModal(); };
+// 點了頁面連結或清單外面的灰底就收起來
+moreDlg.addEventListener('click', e => { if (e.target === moreDlg || e.target.closest('a[href^="#"]')) moreDlg.close(); });
 function renderUpdateBanner() {
   // 側欄的版本按鈕、每一頁上方的「有新版本」；按「先不要」的那一版不再提示，下一版還是會
   const c = srv?.check, avail = !!c?.available;
   const show = avail && !srv.job.running && localGet('mi302-skip') !== c.remote;
-  $('navUpd').classList.toggle('hidden', !avail);
+  $('navUpd').classList.toggle('hidden', !avail); $('navMore').classList.toggle('upd', avail);
   renderVersion();
-  $('restartSide').disabled = !srv.can_restart || srv.job.running;
+  $('restartSide').disabled = $('restartMore').disabled = !srv.can_restart || srv.job.running;
   $('updBanner').classList.toggle('hidden', !show);
   if (!show) return;
   const latest = c.commits[0]?.subject;
