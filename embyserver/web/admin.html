@@ -2172,7 +2172,7 @@ function purgeShow(t, kind, hint) {
 function purgeVersions(t) {
   // 同一部電影有好幾個檔案：勾電影是全部版本，展開可以只勾其中幾個
   const row = purgeShow(t, 'Movie', `${t.versions.length} 個版本`), box = row.querySelector('.list');
-  for (const v of t.versions) box.appendChild(purgeRow(v, 'Version', `<span>${esc(v.name)}</span><span class="pill">${fmtSize(v.size)}</span><span class="hint brk">${esc(v.file)}</span>`, {title: t.id}));
+  for (const v of t.versions) box.appendChild(purgeRow(v, 'Version', `<span>${esc(v.name)}</span>${v.size ? `<span class="pill">${fmtSize(v.size)}</span>` : ''}${v.file.startsWith(v.name + '.') ? '' : `<span class="hint brk">${esc(v.file)}</span>`}`, {title: t.id}));  // 沒有媒體資訊時版本名就是檔名，不寫兩次
   return row;
 }
 function purgeSeries(t) {
