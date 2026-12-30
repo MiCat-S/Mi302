@@ -25,8 +25,11 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 from fastapi import Body
 
+from app.schemas.types import EventType
+from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
 
@@ -38,7 +41,7 @@ class Mi302Organizer(_PluginBase):
     plugin_name = "Mi302 整理助手"
     plugin_desc = "讓 Mi302 用 MoviePilot 的 115 授權直接批次改名，比整理流程快很多。"
     plugin_icon = "https://raw.githubusercontent.com/MiCat-S/Mi302/main/embyserver/web/icon-192.png"
-    plugin_version = "1.2.0"
+    plugin_version = "1.3.0"
     plugin_author = "MiCat-S"
     author_url = "https://github.com/MiCat-S/Mi302"
     plugin_order = 99
@@ -47,6 +50,8 @@ class Mi302Organizer(_PluginBase):
     def __init__(self) -> None:
         super().__init__()
         self._enabled = False
+        self._notify_enabled = False
+        self._notify_url = self._notify_api_key = ""
         self._jobs: Dict[str, dict] = {}
         self._lock = threading.Lock()  # 同時只改一批（共用 MoviePilot 的 115 限速，並行也不會比較快）
         self._jobs_lock = threading.Lock()
@@ -56,7 +61,11 @@ class Mi302Organizer(_PluginBase):
     # ---------------- 外掛的基本介面 ----------------
 
     def init_plugin(self, config: Optional[dict] = None) -> None:
-        self._enabled = bool((config or {}).get("enabled"))
+        config = config or {}
+        self._enabled = bool(config.get("enabled"))
+        self._notify_enabled = bool(config.get("notify_enabled"))
+        self._notify_url = (config.get("notify_url") or "").strip().rstrip("/")
+        self._notify_api_key = (config.get("notify_api_key") or "").strip()
         self._stop.clear()
 
     def get_state(self) -> bool:
@@ -88,6 +97,19 @@ class Mi302Organizer(_PluginBase):
                     {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [
                         {"component": "VSwitch", "props": {"model": "enabled", "label": "啟用"}},
                     ]},
+                    {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [
+                        {"component": "VSwitch", "props": {"model": "notify_enabled", "label": "整理完成後通知 Mi302 同步"}},
+                    ]},
+                ]},
+                {"component": "VRow", "content": [
+                    {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [
+                        {"component": "VTextField", "props": {"model": "notify_url", "label": "Mi302 網址",
+                                                              "placeholder": "http://127.0.0.1:8096"}},
+                    ]},
+                    {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [
+                        {"component": "VTextField", "props": {"model": "notify_api_key", "label": "Mi302 API 金鑰",
+                                                              "type": "password"}},
+                    ]},
                 ]},
                 {"component": "VRow", "content": [
                     {"component": "VCol", "props": {"cols": 12}, "content": [
@@ -99,13 +121,40 @@ class Mi302Organizer(_PluginBase):
                     ]},
                 ]},
             ]},
-        ], {"enabled": False}
+        ], {"enabled": False, "notify_enabled": False, "notify_url": "", "notify_api_key": ""}
 
     def get_page(self) -> List[dict]:
         return []
 
     def stop_service(self) -> None:
         self._stop.set()
+
+    @eventmanager.register(EventType.TransferComplete)
+    def transfer_complete(self, event: Event) -> None:
+        """只送整理後的目標路徑。通知失敗不影響 MoviePilot 的整理結果。"""
+        if not self._enabled or not self._notify_enabled or self._stop.is_set():
+            return
+        if not self._notify_url or not self._notify_api_key:
+            logger.warning("整理完成通知未送出，請填寫 Mi302 網址與 API 金鑰")
+            return
+        try:
+            payload = event.event_data
+            info = payload.get("transferinfo") if isinstance(payload, dict) else payload.transferinfo
+            if not info:
+                logger.warning("整理完成通知未送出，事件缺少整理結果")
+                return
+            if not isinstance(info, dict):
+                info = info.model_dump()
+            target = info.get("target_item") or info.get("target_diritem")
+            paths = info.get("file_list_new") or ([target["path"]] if target else [])
+            if not paths:
+                logger.warning("整理完成通知未送出，事件缺少目標路徑")
+                return
+            response = httpx.post(f"{self._notify_url}/p115/strm/notify", json={"paths": paths},
+                                  headers={"X-Emby-Token": self._notify_api_key}, timeout=5)
+            response.raise_for_status()
+        except Exception as exc:
+            logger.warning(f"通知 Mi302 同步失敗：{exc}")
 
     # ---------------- HTTP 介面 ----------------
 

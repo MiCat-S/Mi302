@@ -17,6 +17,8 @@ https://github.com/MiCat-S/Mi302-MoviePilot-Plugins
 
 儲存後到「插件」頁，市場裡就會出現這兩個外掛，之後有新版也在市場裡更新。
 
+整理助手預設不發通知。若希望整理完成後立即同步，請啟用外掛並開啟「整理完成後通知 Mi302 同步」，填入 MoviePilot 連得到的 Mi302 網址（例如 `http://nas:8096`）和 Mi302 API 金鑰。目標路徑要對得到同步任務的 115 或本機目錄。短時間內整理的多集會合併處理，通知失敗可看 MoviePilot 警告紀錄。
+
 說明見 Mi302 Wiki 的 [MoviePilot 整合](https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合)（[简体中文](https://github.com/MiCat-S/Mi302/wiki/MoviePilot-集成)、[English](https://github.com/MiCat-S/Mi302/wiki/MoviePilot)）。
 
 ---

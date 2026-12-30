@@ -200,6 +200,10 @@ async def library_media_updated(request: Request, ctx: AuthContext = Depends(req
     paths = [st.moviepilot.unmap_path(str(u["Path"])) for u in updates or [] if isinstance(u, dict) and u.get("Path")]
     if not paths:
         return _background(st.scanner, st.scanner.scan_all)
+    if st.p115.logged_in and st.strm_sync.tasks:
+        pending = [path for path in paths if st.strm_sync.needs_sync(path)]
+        if pending:
+            st.strm_sync.notify_paths(pending)
     return _background(st.scanner, st.scanner.scan_paths, paths)
 
 

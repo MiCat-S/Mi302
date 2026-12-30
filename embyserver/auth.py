@@ -309,7 +309,8 @@ def require_admin(request: Request) -> AuthContext:
     ctx = require_user(request)
     if not ctx.user["is_admin"]:
         raise HTTPException(status_code=403, detail="Admin required")
-    if ctx.via_api_key and request.scope["path"].startswith(("/web/api", "/p115/")):
+    path = request.scope["path"]
+    if ctx.via_api_key and path.startswith(("/web/api", "/p115/")) and path != "/p115/strm/notify":
         # 金鑰是給 MoviePilot 這類程式呼叫 Emby API 用的；設定、備份（含 115 登入）、帳號要用帳號登入才能碰
         raise HTTPException(status_code=403, detail="API 金鑰不能用在管理網頁，請用管理員帳號登入")
     return ctx

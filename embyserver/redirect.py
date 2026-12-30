@@ -84,8 +84,9 @@ class Redirector:
             return f"{base_url.rstrip('/')}/videos/{item['id']}/stream.{container}?Static=true&MediaSourceId={media_source_id(item)}"
         return target
 
-    def final_url(self, item, headers: Dict[str, str]) -> Optional[str]:
-        target = self.strm_target(item)
+    def final_url(self, item, headers: Dict[str, str], *, target: Optional[str] = None) -> Optional[str]:
+        if target is None:
+            target = self.strm_target(item)
         if not target:
             return None
         ua = headers.get("user-agent", "")

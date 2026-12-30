@@ -94,6 +94,23 @@ CREATE INDEX IF NOT EXISTS idx_items_series ON items(series_id);
 CREATE INDEX IF NOT EXISTS idx_items_season ON items(season_id);
 CREATE INDEX IF NOT EXISTS idx_items_type ON items(type);
 
+-- 同一部影片或同一個 115 短連結只保留一筆，失敗時累計次數。
+CREATE TABLE IF NOT EXISTS play_errors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER UNIQUE,
+    pickcode TEXT UNIQUE,
+    path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    series_id INTEGER,
+    series_name TEXT NOT NULL,
+    reason_code TEXT NOT NULL,
+    message TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL,
+    ignored INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS user_data (
     user_id TEXT,
     item_id INTEGER,
@@ -331,11 +348,13 @@ class Database:
     # 舊資料庫缺的欄位：CREATE TABLE IF NOT EXISTS 不會幫已存在的表加欄位
     # ep_from：集號從哪裡來（nfo、sxe = 標準檔名 S01E02、name = 其他檔名寫法（猜的）、none = 認不出來）
     COLUMNS = {
-        "items": {"search_text": "TEXT", "ep_from": "TEXT", "version_of": "INTEGER", "tags": "TEXT", "studios": "TEXT"},
+        "items": {"search_text": "TEXT", "ep_from": "TEXT", "version_of": "INTEGER", "tags": "TEXT", "studios": "TEXT",
+                  "pickcode": "TEXT"},
         "user_data": {"hide_from_resume": "INTEGER NOT NULL DEFAULT 0"},
     }
     # 用到上面這些欄位的索引，欄位補上之後才能建
-    COLUMN_INDEXES = ["CREATE INDEX IF NOT EXISTS idx_items_epfrom ON items(ep_from)",
+    COLUMN_INDEXES = ["CREATE INDEX IF NOT EXISTS idx_items_pickcode ON items(pickcode) WHERE pickcode IS NOT NULL",
+                      "CREATE INDEX IF NOT EXISTS idx_items_epfrom ON items(ep_from)",
                       "CREATE INDEX IF NOT EXISTS idx_items_version ON items(version_of) WHERE version_of IS NOT NULL"]
 
     def _ensure_columns(self) -> None:

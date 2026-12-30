@@ -14,11 +14,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import logs, subtitles, versions
+from .. import logs, play_errors, subtitles, versions
 from ..auth import AuthContext, now_iso, require_user
 from ..dto import media_files, media_source_id, media_sources, source_item
 from ..mediainfo import MediaInfoStore
-from ..p115 import P115Error
+from ..p115 import P115Error, extract_pickcode
 from .common import as_user, q, q_int, set_user_data, state
 
 log = logging.getLogger(__name__)
@@ -88,23 +88,28 @@ def _stream(item_id: str, name: str, request: Request):
         row = media_files(st.db, [row])[row["id"]][0].item
     if row["is_strm"]:
         headers = {k.lower(): v for k, v in request.headers.items()}
+        target = st.redirector.strm_target(row)
+        pickcode = extract_pickcode(target)
         try:
-            url = st.redirector.final_url(row, headers)
+            url = st.redirector.final_url(row, headers, target=target) if target else None
         except P115Error as exc:
-            log.warning("播放 %s 失敗：%s", Path(row["path"]).name, exc)
-            raise HTTPException(status_code=502, detail=str(exc))
+            message = play_errors.record(st.db, exc, row, pickcode)
+            log.warning("播放 %s 失敗：%s", Path(row["path"]).name, message)
+            raise HTTPException(status_code=502, detail=message)
         if url:
             log.info(
                 "播放 %s：302 到 %s（%s）",
                 Path(row["path"]).name, urlsplit(url).netloc or url[:60], request.headers.get("user-agent", "")[:60],
             )
             log.debug("302 完整網址：%s", logs.redact(url))
+            play_errors.resolved(st.db, row["id"], pickcode)
             return RedirectResponse(url=url, status_code=302)
         # strm 裡寫的是本機路徑：直接送檔
-        target = st.redirector.strm_target(row)
         if target and Path(target).is_file():
+            play_errors.resolved(st.db, row["id"])
             return _file(target)
-        raise HTTPException(status_code=404, detail="strm 內容無效")
+        message = play_errors.record(st.db, P115Error("尚未登入 115") if pickcode else None, row, pickcode)
+        raise HTTPException(status_code=404, detail=message)
     return _file(row["path"])
 
 

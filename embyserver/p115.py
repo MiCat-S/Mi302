@@ -781,6 +781,7 @@ class P115Service:
     ) -> Iterator[Tuple[str, dict]]:
         """遞迴遍歷，產生 (相對路徑, 檔案資訊)；dirs=True 時資料夾也會產生（在它的內容之前）。
         115 沒列完整的資料夾：給了 incomplete 就把路徑記進去、照列到的往下走；沒給就丟 P115Incomplete。"""
+        self.breaker.check()
         try:
             entries = self.list_dir(cid)
         except P115Incomplete as exc:
@@ -1004,6 +1005,14 @@ class P115Service:
                     self._key_locks.pop(key, None)
             log.info("從 115 取得直鏈：%s %s", pickcode, unquote(urlsplit(url).path.rpartition("/")[-1]))
             return url
+
+    def retry_download(self, pickcode: str) -> str:
+        """管理員重試要真的問一次 115，不沿用上次播放失敗或探測成功的快取。"""
+        self.breaker.check()
+        with self._cache_lock:
+            self._bad.pop(pickcode, None)
+            self._cache.pop((pickcode, PLAIN_UA), None)
+        return self.download_url(pickcode, PLAIN_UA)
 
     def _check_bad(self, pickcode: str) -> None:
         with self._cache_lock:

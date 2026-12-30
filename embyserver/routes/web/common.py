@@ -19,3 +19,10 @@ async def json_body(request: Request) -> dict:
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="格式錯誤：要是 JSON 物件")
     return body
+
+
+def require_sync_tasks(st) -> None:
+    if not st.p115.logged_in:
+        raise HTTPException(status_code=400, detail="尚未登入 115")
+    if not st.strm_sync.tasks:
+        raise HTTPException(status_code=400, detail="還沒有同步任務，請先新增「115 目錄 → 本機資料夾」")

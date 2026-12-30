@@ -20,13 +20,38 @@ from ...aliyun import AliyunError
 from ...rapid115 import RapidError
 from ...share115 import ShareError
 from ...probe_select import ProbeFilter, missing_paths, missing_titles, title_names
-from ..common import q, q_int, state
-from .common import json_body
+from ..common import q, q_bool, q_int, state
+from .common import json_body, require_sync_tasks
 
 log = logging.getLogger(__name__)
 
 router = APIRouter()
 SHOW_LIMIT = 2000  # 不同版本展開一部劇時，一次最多給幾組（集）
+
+
+@router.get("/web/api/115/missed-sync")
+def missed_sync(request: Request, ctx: AuthContext = Depends(require_admin)):
+    return state(request).strm_sync.missed_status(q_bool(request, "show_ignored"))
+
+
+@router.post("/web/api/115/missed-sync/check")
+def check_missed(request: Request, ctx: AuthContext = Depends(require_admin)):
+    st = state(request)
+    require_sync_tasks(st)
+    if st.p115.breaker.tripped:
+        raise HTTPException(status_code=409, detail=st.p115.breaker.message())
+    st.strm_sync.check_missed()
+    return st.strm_sync.missed_status(q_bool(request, "show_ignored"))
+
+
+@router.post("/web/api/115/missed-sync/ignore")
+def ignore_missed(request: Request, ctx: AuthContext = Depends(require_admin), body: dict = Depends(json_body)):
+    remote, ignored = body.get("remote"), body.get("ignored")
+    if not isinstance(remote, str) or not remote.startswith("/") or not isinstance(ignored, bool):
+        raise HTTPException(status_code=400, detail="請提供 115 路徑與是否忽略")
+    sync = state(request).strm_sync
+    sync.ignore_missed(remote, ignored)
+    return sync.missed_status(q_bool(request, "show_ignored"))
 
 
 # ---------------- 雲下載（離線下載） ----------------

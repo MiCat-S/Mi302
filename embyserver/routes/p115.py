@@ -13,13 +13,13 @@ from starlette.concurrency import run_in_threadpool
 import httpx
 
 from ..auth import AuthContext, require_admin
-from .. import settings
+from .. import play_errors, settings
 from ..p115 import PICKCODE_RE, P115Error
 from ..p115_open import P115OpenError
 from ..settings import SettingsError
 from ..strm_sync import FULL, INCREMENTAL
-from .common import q, state
-from .web.common import json_body
+from .common import q, q_int, state
+from .web.common import json_body, require_sync_tasks
 
 router = APIRouter()
 
@@ -137,13 +137,35 @@ def _tasks_view(st) -> list:
     ]
 
 
+@router.post("/p115/strm/notify")
+def p115_strm_notify(request: Request, ctx: AuthContext = Depends(require_admin), body: dict = Depends(json_body)):
+    st = state(request)
+    require_sync_tasks(st)
+    mode = body.get("mode", "auto")
+    paths = body.get("paths", [])
+    if mode not in ("auto", INCREMENTAL) or not isinstance(paths, list):
+        raise HTTPException(status_code=400, detail="mode 請填 auto 或 incremental，paths 請填路徑清單")
+    if "path" in body:
+        paths.append(body["path"])
+    if not all(isinstance(path, str) for path in paths):
+        raise HTTPException(status_code=400, detail="路徑必須是字串")
+    return st.strm_sync.notify_paths(paths, mode)
+
+
+@router.get("/p115/strm/held/{held_id}/folders")
+def p115_held_folders(held_id: str, request: Request, ctx: AuthContext = Depends(require_admin)):
+    offset = max(0, q_int(request, "offset", 0))
+    limit = min(200, max(1, q_int(request, "limit", 50)))
+    page = state(request).strm_sync.held_folders(held_id, q(request, "q", ""), offset, limit)
+    if page is None:
+        raise HTTPException(status_code=404, detail="找不到這份待確認刪除清單")
+    return page
+
+
 @router.post("/p115/strm/sync")
 def p115_strm_sync(request: Request, ctx: AuthContext = Depends(require_admin)):
     st = state(request)
-    if not st.p115.logged_in:
-        raise HTTPException(status_code=400, detail="尚未登入 115")
-    if not st.strm_sync.tasks:
-        raise HTTPException(status_code=400, detail="還沒有同步任務，請先新增「115 目錄 → 本機資料夾」")
+    require_sync_tasks(st)
     st.strm_sync.remember_base_url(str(request.base_url))
     mode = INCREMENTAL if (q(request, "mode") or "").lower().startswith("inc") else FULL
     started = st.strm_sync.run_in_background(mode)
@@ -246,7 +268,9 @@ def _redirect(request: Request, pickcode: str) -> Response:
             url = st.p115.download_url(pickcode, ua)
         except P115Error as exc:
             st.link_guard.failed(source)
-            raise HTTPException(status_code=502, detail=str(exc))
+            message = play_errors.record(st.db, exc, pickcode=pickcode)
+            raise HTTPException(status_code=502, detail=message)
+    play_errors.resolved(st.db, pickcode=pickcode)
     return RedirectResponse(url=url, status_code=302)
 
 

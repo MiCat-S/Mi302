@@ -234,6 +234,9 @@ The **Sync** card (also on the Overview tab) shows the last sync:
 - **Scrape**: new strm files are sent to MoviePilot (同步產生新的 strm 後自動送去刮削). See [MoviePilot](MoviePilot).
 - **Probe**: with batch probing (批次探測) and probing after sync (同步產生新的 strm 後自動探測) on, new strm files and files replaced on 115 are probed for media info in the background. See [Media Info](Media-Info).
 - **Fill missing episodes**: with **Fill after full sync** (全量同步後自動補全) on, every full sync sends all series that have a tmdbid to MoviePilot as subscriptions.
+- **Missed-sync reminder**: after each normal full sync, Mi302 checks the parent folders of your sync tasks for new subfolders not covered by any task; view, re-check, prefill into a new task, or ignore them under **115 Cloud → Sync → Missed-sync reminder** (漏同步提醒).
+- **Instant targeted sync**: external tools (such as MoviePilot's **Mi302 Organizer** plugin v1.3.0) can call `POST /p115/strm/notify` with an admin API key and target paths; Mi302 debounces requests over 15 seconds and syncs only the affected subfolders without waiting for the scheduled interval.
+- **Playback failure list**: failed 115 direct-link lookups or invalid strm files are logged under **Libraries → Playback failures** (媒體庫 → 播放失敗), with reason filters, grouping by series, ignore, and inline retry; entries clear automatically once playback succeeds.
 
 ## Follow deletions
 
@@ -263,7 +266,7 @@ If the task's 115 folder is wrong, or a whole folder was deleted or moved away o
 - more than 20 files that are also more than half of the task's local strm files; or
 - a full sync in which 115 listed no videos at all.
 
-The **Sync** card and the Overview tab then show how many strm files are waiting, with the folders they are in:
+The **Sync** card and the Overview tab then show how many strm files are waiting, with the folders they are in, plus **Search & browse all** (搜尋與瀏覽全部) to page and search every affected folder with sample filenames:
 
 - **Confirm deletion…** (確認刪除…): Mi302 first runs a full sync of that task and compares with 115 again; only files on the list that are still missing are deleted. Files that are back on 115 are kept, and another large batch that disappeared after you read the list is asked about separately, while a few more are simply followed as usual. Files on 115 are not touched.
 - **They should not be deleted**: nothing to press. Put the files back on 115 or correct the task's 115 folder, then run a full sync; the notice disappears.

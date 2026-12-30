@@ -19,6 +19,7 @@ from .config import Config, LibraryConfig
 from .db import Database
 from .filetypes import IMAGE_EXTS, LIBRARY_VIDEO_EXTS
 from .mediainfo import MediaInfoStore
+from .p115 import extract_pickcode
 from .people import PeopleStore, localize_genres, parse_people
 from .textutil import search_text, sort_key
 from .workers import Stopped, Workers
@@ -495,6 +496,7 @@ class Scanner:
 
     def _after_delete(self) -> None:
         self.db.execute("DELETE FROM user_data WHERE item_id NOT IN (SELECT id FROM items)")
+        self.db.execute("DELETE FROM play_errors WHERE item_id IS NOT NULL AND item_id NOT IN (SELECT id FROM items)")
         self.media_info.prune()
         self.people.prune()
         intro.prune(self.db)
@@ -782,7 +784,7 @@ class Scanner:
             "name": name,
             "year": year,
             "is_strm": int(path.suffix.lower() == ".strm"),
-            "container": self._container_for(path),
+            **self._source_fields(path),
             "size": None if path.suffix.lower() == ".strm" else st.st_size,
             "primary_image": find_image(folder, poster_stems),
             "backdrop_image": find_image(folder, backdrop_stems),
@@ -805,10 +807,14 @@ class Scanner:
         if ticks and (info["source"].get("IsoType") or not fields.get("runtime_ticks")):
             fields["runtime_ticks"] = int(ticks)
 
-    def _container_for(self, path: Path) -> str:
+    def _source_fields(self, path: Path) -> dict:
+        """讀一次 strm，同時記下封裝格式與短連結對應的 pickcode。"""
         if path.suffix.lower() != ".strm":
-            return path.suffix.lower().lstrip(".")
+            return {"container": path.suffix.lower().lstrip("."), "pickcode": None}
         target = read_strm(path)
+        return {"container": self._container_for(target), "pickcode": extract_pickcode(target)}
+
+    def _container_for(self, target: str) -> str:
         ext = Path(target.split("?", 1)[0]).suffix.lower()
         if ext in VIDEO_EXTS and ext != ".strm":
             return ext.lstrip(".")
@@ -901,7 +907,7 @@ class Scanner:
                 "name": ep_name,
                 "sort_name": f"{season_no:04d}-{(ep_no or 0):05d}-{path.stem.lower()}",
                 "is_strm": int(path.suffix.lower() == ".strm"),
-                "container": self._container_for(path),
+                **self._source_fields(path),
                 "size": None if path.suffix.lower() == ".strm" else st.st_size,
                 "index_number": ep_no,
                 "ep_from": ep_from,

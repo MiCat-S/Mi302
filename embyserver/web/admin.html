@@ -488,7 +488,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div><h1>媒體庫</h1><p class="sub">播放器首頁看到的分類，點一格可以改名稱、類型、資料夾和封面。有「国产剧」「日番」這類分類資料夾時選上層資料夾就好，會自動往下找。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描" target="_blank" rel="noopener">說明</a></p></div>
         <div class="row wrap"><div id="scanSt" class="hint"></div><button class="btn" onclick="scanFolder()"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>掃描資料夾…</button><button class="btn" onclick="scanNow()"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>全部重新掃描</button></div>
       </div>
-      <div class="seg mb16 subtabs" role="tablist" aria-label="媒體庫的項目"><button data-act="sub" data-sub="libs" role="tab" aria-selected="false">媒體庫</button><button data-act="sub" data-sub="mi" role="tab" aria-selected="false">媒體資訊</button><button data-act="sub" data-sub="intro" role="tab" aria-selected="false">片頭片尾</button><button data-act="sub" data-sub="del" role="tab" aria-selected="false">刪除影片</button></div>
+      <div class="seg mb16 subtabs" role="tablist" aria-label="媒體庫的項目"><button data-act="sub" data-sub="libs" role="tab" aria-selected="false">媒體庫</button><button data-act="sub" data-sub="mi" role="tab" aria-selected="false">媒體資訊</button><button data-act="sub" data-sub="intro" role="tab" aria-selected="false">片頭片尾</button><button data-act="sub" data-sub="del" role="tab" aria-selected="false">刪除影片</button><button data-act="sub" data-sub="playerr" role="tab" aria-selected="false">播放失敗</button></div>
       <div id="libs" class="libgrid" data-sub="libs" role="tabpanel"></div>
       <div class="card" id="miCard" data-sub="mi" role="tabpanel">
         <div class="card-h"><h2>媒體資訊</h2></div>
@@ -561,6 +561,21 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <p class="hint">刪掉的記在「115 網盤 → 回收站 → Mi302 刪掉的」。<a href="#115/recycle" data-act="deletedOf" data-source="library">看刪除紀錄</a></p>
         </div>
       </div>
+
+      <div class="card" id="playErrCard" data-sub="playerr" role="tabpanel">
+        <div class="card-h"><h2>播放失敗清單</h2><div class="row gap6"><button class="btn ghost sm" onclick="loadPlayErrors()">重新整理</button><button class="btn ghost sm" onclick="clearPlayErrors()">清除紀錄</button></div></div>
+        <div class="card-b stack">
+          <p class="hint">記錄播放時向 115 取直鏈失敗或 strm 內容無效的項目；之後播通會自動清除。可以按原因篩選、按劇歸併、忽略或直接點「重試」測試取直鏈。</p>
+          <div id="peCounts"></div>
+          <div class="logbar">
+            <input id="peQ" type="search" placeholder="搜尋片名、劇名、路徑或 pickcode" oninput="soon('peQ', () => loadPlayErrors(1))">
+            <select id="peReason" onchange="loadPlayErrors(1)"><option value="">全部原因</option><option value="not_found">檔案不存在／無效</option><option value="throttled">115 限流熔斷</option><option value="auth">115 登入失效</option><option value="strm_invalid">strm 內容無效</option><option value="other">其他錯誤</option></select>
+            <select id="peGroup" onchange="loadPlayErrors(1)"><option value="flat">逐筆顯示</option><option value="series">按劇歸併</option></select>
+            <label class="row gap6 hint"><input id="peShowIgn" type="checkbox" onchange="loadPlayErrors(1)">顯示已忽略</label>
+          </div>
+          <div id="peList" class="list"></div>
+        </div>
+      </div>
     </section>
 
     <!-- 115 -->
@@ -628,6 +643,15 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
             <p><b>增量</b>：讀 115 的生活事件（操作紀錄），處理上次同步之後的上傳、移動、改名、刪除；移動和改名時，本機的 strm 連同刮好的 nfo、海報一起搬。再依修改時間補抓沒有產生事件的上傳（例如離線下載）。速度快，適合常常跑。</p>
             <p><b>全量</b>：用 115 的「導出目錄樹」重新比對整個目錄，查漏補缺，預設每週自動跑一次。</p>
             <p>任務第一次增量同步、或太久沒同步超出 115 保留的事件範圍時，會自動改跑全量。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/115-網盤與同步#增量同步與全量同步" target="_blank" rel="noopener">說明</a></p></div></details>
+        </div>
+      </div>
+
+      <div class="card" id="missedCard" data-sub="sync" role="tabpanel">
+        <div class="card-h"><h2>漏同步提醒</h2><div class="row gap6"><label class="row gap6 hint"><input id="missedShowIgn" type="checkbox" onchange="loadMissed()">顯示已忽略</label><button class="btn sm" id="missedBtn" onclick="checkMissed()">立即檢查</button></div></div>
+        <div class="card-b stack">
+          <p class="hint">檢查同步任務上層資料夾裡，有沒有新增但還沒設進同步任務的 115 子資料夾。全量同步正常完成後也會自動更新。</p>
+          <div id="missedStat"><p class="hint">讀取中…</p></div>
+          <div id="missedList" class="list"></div>
         </div>
       </div>
 
@@ -1118,6 +1142,15 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
   </main>
 </div>
 
+<dialog id="heldDlg" class="wide" aria-labelledby="heldDlgTitle">
+  <div class="card-h"><h2 id="heldDlgTitle">待確認刪除的資料夾</h2></div>
+  <div class="card-b stack">
+    <div class="logbar"><input id="heldQ" type="search" placeholder="搜尋資料夾路徑或檔名" oninput="soon('heldQ', () => loadHeldFolders(1))"></div>
+    <p class="hint" id="heldInfo"></p>
+    <div id="heldList" class="list"></div>
+  </div>
+  <div class="card-f fe"><button class="btn" onclick="heldDlg.close()">關閉</button></div>
+</dialog>
 <dialog id="picker" aria-labelledby="pickTitle">
   <div class="card-h"><h2 id="pickTitle">選擇資料夾</h2></div>
   <div class="card-b stack">
@@ -1462,8 +1495,8 @@ const PAGES = {overview: () => loadOverview(), libraries: () => loadLibs(), '115
 // 頁內分頁：頁面上方一排按鈕（data-sub），一次只顯示那一組卡片；網址是 #頁/分頁，沒指定就回到上次看的那個。
 // 值是切到那個分頁時要讀的資料（null = 頁面本身讀過了）
 const SUBS = {
-  libraries: {libs: null, mi: () => { restoreMiPrefs(); pollMI(); }, intro: () => pollIntro(), del: () => loadLibDelete()},
-  '115': {acct: null, sync: null, offline: () => { if (!$('olFolder').value) $('olFolder').value = localGet('mi302-ol-folder'); loadOffline(1); },
+  libraries: {libs: null, mi: () => { restoreMiPrefs(); pollMI(); }, intro: () => pollIntro(), del: () => loadLibDelete(), playerr: () => loadPlayErrors(1)},
+  '115': {acct: null, sync: () => loadMissed(), offline: () => { if (!$('olFolder').value) $('olFolder').value = localGet('mi302-ol-folder'); loadOffline(1); },
     share: () => loadShare(), rapid: () => loadRapid(), recycle: () => { loadRecycle(0); loadDeleted(0); }},
   tools: {browse: () => openBrowse(), organize: () => organizeLoad(1), dup: () => loadDupes(), empty: () => loadEmpty()},
   moviepilot: {conn: null, scrape: null, fill: () => { restoreSeriesLimit(); loadSeries(1); }, qb: () => pollQB(), emby: () => loadKeys()},
@@ -1713,7 +1746,7 @@ function pipeNodes() {
     const sp = p.account?.space;
     acct = node('115', '115 帳號', '#115/acct', 'ok', ['已登入', p.account?.user_name, sp?.total ? `已用 ${Math.round(sp.used / sp.total * 100)}%` : ''].filter(Boolean).join('・'));
   }
-  const kind = r?.mode === 'incremental' ? '增量' : '全量';
+  const kind = r?.mode === 'incremental' ? '增量' : r?.mode === 'targeted' ? '定向' : '全量';
   const sync = !sy ? node('sync', '同步', '#115/sync', 'wait', '讀取中…')
     : !sy.tasks.length ? node('sync', '同步', '#115/sync', 'todo', '還沒有同步任務', '新增任務')
     : r.running ? node('sync', '同步', '#115/sync', 'busy', `${kind}同步中…`)
@@ -2662,9 +2695,142 @@ function heldHtml(s) {
       ${h.unknown > 20 ? `<p class="mt4">其中 ${h.unknown} 個不是從這個 115 目錄同步來的：先看看上面同步任務的「115 目錄」是不是填錯了。</p>` : ''}</div>
       ${where ? `<details class="more"><summary>在哪些資料夾</summary><ul class="in">${where}${listed < h.count ? `<li>其他資料夾還有 ${h.count - listed} 個</li>` : ''}</ul></details>` : ''}
       <div class="row wrap"><button class="btn sm danger" data-act="heldConfirm" data-id="${esc(h.id)}" data-n="${h.count}"${s.result.running ? ' disabled' : ''}>確認刪除…</button>
+      <button class="btn sm" data-act="heldBrowse" data-id="${esc(h.id)}" data-remote="${esc(h.remote)}">搜尋與瀏覽全部${h.folder_count ? '（' + h.folder_count + ' 個資料夾）' : ''}</button>
       <span class="hint grow">不該刪的話不用管它：把 115 上的檔案放回去，或改對同步任務，再全量同步一次就會消失。</span></div></div>`;
   }).join('');
 }
+let heldCurId = '', heldPage = 1, heldSeq = 0;
+const HELD_PAGE = 50;
+ACTS.heldBrowse = el => {
+  heldCurId = el.dataset.id; heldPage = 1; $('heldQ').value = '';
+  $('heldDlgTitle').textContent = '待確認刪除的資料夾：' + (el.dataset.remote || '');
+  heldDlg.showModal(); loadHeldFolders(1);
+};
+async function loadHeldFolders(page) {
+  heldPage = Math.max(1, page || heldPage);
+  const seq = ++heldSeq, q = $('heldQ').value.trim(), box = $('heldList');
+  box.innerHTML = '<p class="hint">讀取中…</p>';
+  let r;
+  try { r = await api(`/p115/strm/held/${encodeURIComponent(heldCurId)}/folders?q=${encodeURIComponent(q)}&offset=${(heldPage - 1) * HELD_PAGE}&limit=${HELD_PAGE}`); }
+  catch (e) { if (seq === heldSeq) { $('heldInfo').textContent = ''; box.innerHTML = failHtml(e); } return; }
+  if (seq !== heldSeq) return;
+  $('heldInfo').textContent = `符合 ${r.total} 個資料夾、共 ${r.files} 個檔案`;
+  const pages = Math.max(1, Math.ceil(r.total / HELD_PAGE));
+  if (heldPage > pages) return loadHeldFolders(pages);
+  box.innerHTML = r.items.length ? '' : '<p class="hint">沒有符合的資料夾</p>';
+  for (const it of r.items) {
+    const row = document.createElement('div'); row.className = 'li';
+    const sample = (it.sample || []).length ? `<div class="sub brk">例：${it.sample.map(esc).join('、')}</div>` : '';
+    row.innerHTML = `<div class="main"><div class="brk"><b>${esc(it.path || '（最上層）')}</b> <span class="hint">・${it.count} 個</span></div>${sample}</div>`;
+    box.appendChild(row);
+  }
+  pager(box, {page: heldPage, pages, onPage: loadHeldFolders, total: r.total, unit: '個資料夾'});
+}
+const PE_REASON = {not_found: '檔案不存在／無效', throttled: '115 限流熔斷', auth: '115 登入失效', strm_invalid: 'strm 內容無效', other: '其他錯誤'};
+let pePage = 1, peSeq = 0;
+const PE_PAGE = 30;
+async function loadPlayErrors(page) {
+  pePage = Math.max(1, page || pePage);
+  const seq = ++peSeq, box = $('peList'), reason = $('peReason').value, q = $('peQ').value.trim();
+  const group = $('peGroup').value, showIgn = $('peShowIgn').checked;
+  let r;
+  try { r = await api(`/web/api/play-errors?reason=${encodeURIComponent(reason)}&q=${encodeURIComponent(q)}&group=${encodeURIComponent(group)}&show_ignored=${showIgn}&offset=${(pePage - 1) * PE_PAGE}&limit=${PE_PAGE}`); }
+  catch (e) { if (seq === peSeq) box.innerHTML = failHtml(e); return; }
+  if (seq !== peSeq) return;
+  const c = r.counts || {}, br = c.by_reason || {};
+  let ch = `<div class="chips">${chip(c.total || 0, '未忽略失敗', !c.total)}${Object.entries(PE_REASON).filter(([k]) => br[k]).map(([k, lbl]) => chip(br[k], lbl)).join('')}${c.ignored ? chip(c.ignored, '已忽略') : ''}</div>`;
+  setHtml($('peCounts'), ch);
+  const pages = Math.max(1, Math.ceil(r.total / PE_PAGE));
+  if (pePage > pages) return loadPlayErrors(pages);
+  box.innerHTML = r.items.length ? '' : '<p class="hint">目前沒有符合條件的播放失敗紀錄。</p>';
+  for (const it of r.items) box.appendChild(playErrRow(it, group === 'series' && (it.episode_count || 0) > 1));
+  pager(box, {page: pePage, pages, onPage: loadPlayErrors, total: r.total, unit: group === 'series' ? '組' : '筆'});
+}
+function playErrBtns(it) {
+  return `<div class="row gap6"><button class="btn sm" data-act="peRetry" data-id="${it.id}">重試</button><button class="btn sm ghost" data-act="peIgnore" data-id="${it.id}" data-ign="${it.ignored ? 0 : 1}">${it.ignored ? '取消忽略' : '忽略'}</button></div>`;
+}
+function playErrRow(it, grouped) {
+  const row = document.createElement('div'); row.className = 'li top';
+  const title = grouped ? (it.series_name || it.title || it.pickcode || '?')
+    : [it.series_name, it.title || it.pickcode || '?'].filter(Boolean).join(' · ');
+  const pill = `<span class="pill ${it.reason_code === 'throttled' ? 'warn' : 'bad'}">${esc(PE_REASON[it.reason_code] || it.reason_code)}</span>`;
+  const ign = it.ignored ? '<span class="pill">已忽略</span>' : '';
+  const meta = `${grouped ? it.episode_count + ' 集・' : ''}失敗 ${it.count} 次・最近 ${ago(it.last_at)}`;
+  if (grouped) {
+    const eps = (it.episodes || []).map(ep => `<div class="li"><div class="main"><div class="row wrap gap6"><b>${esc(ep.title || ep.pickcode || '?')}</b><span class="hint">失敗 ${ep.count} 次・${ago(ep.last_at)}</span>${ep.ignored ? '<span class="pill">已忽略</span>' : ''}</div><div class="sub brk">${esc(ep.message)}${ep.path ? '・' + esc(ep.path) : ''}</div></div>${playErrBtns(ep)}</div>`).join('');
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(title)}</b>${pill}${ign}<span class="hint">${meta}</span></div><div class="sub brk">${esc(it.message)}</div><details class="more mt8"><summary>展開 ${it.episode_count} 筆明細</summary><div class="in list">${eps}</div></details></div>`;
+  } else {
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(title)}</b>${pill}${ign}<span class="hint">${meta}</span></div><div class="sub brk">${esc(it.message)}${it.path ? '・' + esc(it.path) : it.pickcode ? '・pickcode: ' + esc(it.pickcode) : ''}</div></div>${playErrBtns(it)}`;
+  }
+  return row;
+}
+ACTS.peRetry = async el => {
+  el.disabled = true;
+  try {
+    const r = await api(`/web/api/play-errors/${el.dataset.id}/retry`, {method: 'POST'});
+    toast(r.message, r.ok ? 'ok' : 'bad');
+    loadPlayErrors();
+  } catch (e) { toast(e.message, 'bad'); el.disabled = false; }
+};
+ACTS.peIgnore = async el => {
+  const ignored = el.dataset.ign === '1';
+  try { await api(`/web/api/play-errors/${el.dataset.id}/ignore`, {method: 'POST', body: JSON.stringify({ignored})}); toast(ignored ? '已忽略' : '已恢復顯示'); loadPlayErrors(); }
+  catch (e) { toast(e.message, 'bad'); }
+};
+async function clearPlayErrors() {
+  const reason = $('peReason').value;
+  const label = reason ? `「${PE_REASON[reason]}」的播放失敗紀錄` : '全部播放失敗紀錄';
+  if (!await ask({title: `清除${label}？`, text: '清除後如果之後再次播放失敗，仍會重新記錄。', ok: '清除', danger: true})) return;
+  try {
+    const body = reason ? {reason} : {all: true};
+    const r = await api('/web/api/play-errors/clear', {method: 'POST', body: JSON.stringify(body)});
+    toast('已清除 ' + r.removed + ' 筆');
+    loadPlayErrors(1);
+  } catch (e) { toast(e.message, 'bad'); }
+}
+async function loadMissed() {
+  const showIgn = $('missedShowIgn')?.checked;
+  let r;
+  try { r = await api(`/web/api/115/missed-sync?show_ignored=${!!showIgn}`); }
+  catch (e) { $('missedStat').innerHTML = failHtml(e); return; }
+  renderMissed(r);
+}
+async function checkMissed() {
+  const btn = $('missedBtn'); btn.disabled = true;
+  try {
+    const r = await api(`/web/api/115/missed-sync/check?show_ignored=${!!$('missedShowIgn')?.checked}`, {method: 'POST'});
+    renderMissed(r);
+    toast(r.items.length ? `發現 ${r.items.length} 個未設同步的資料夾` : '沒有漏掉的資料夾');
+  } catch (e) { toast(e.message, 'bad'); } finally { btn.disabled = false; }
+}
+function renderMissed(r) {
+  let h = r.checked_at ? `<p class="hint">上次檢查：${ago(r.checked_at)}（${fmtTime(r.checked_at)}）${r.ignored_count ? `・已忽略 ${r.ignored_count} 個` : ''}</p>`
+    : '<p class="hint">還沒檢查過。按「立即檢查」，或等下一次全量同步完成後自動更新。</p>';
+  if (r.error) h += `<p class="notice warn mt8">${esc(r.error)}</p>`;
+  setHtml($('missedStat'), h);
+  const box = $('missedList');
+  box.innerHTML = r.items.length ? '' : (r.checked_at ? '<p class="hint">目前沒有漏同步的資料夾。</p>' : '');
+  for (const it of r.items) {
+    const row = document.createElement('div'); row.className = 'li';
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b class="brk">${esc(it.remote)}</b>${it.ignored ? '<span class="pill">已忽略</span>' : ''}</div><div class="sub">位於 ${esc(it.parent)}</div></div>` +
+      `<div class="row gap6"><button class="btn sm" data-act="missedAdd" data-remote="${esc(it.remote)}">填入新增任務</button><button class="btn sm ghost" data-act="missedIgn" data-remote="${esc(it.remote)}" data-ign="${it.ignored ? 0 : 1}">${it.ignored ? '恢復提醒' : '忽略'}</button></div>`;
+    box.appendChild(row);
+  }
+}
+ACTS.missedAdd = el => {
+  $('remote').value = el.dataset.remote;
+  $('remote').scrollIntoView({behavior: 'smooth', block: 'center'});
+  $('remote').focus();
+  toast('已填入 115 目錄，請再選本機資料夾後按「新增任務」');
+};
+ACTS.missedIgn = async el => {
+  const ignored = el.dataset.ign === '1';
+  try {
+    const r = await api(`/web/api/115/missed-sync/ignore?show_ignored=${!!$('missedShowIgn')?.checked}`, {method: 'POST', body: JSON.stringify({remote: el.dataset.remote, ignored})});
+    renderMissed(r);
+    toast(ignored ? '已忽略此資料夾' : '已恢復提醒');
+  } catch (e) { toast(e.message, 'bad'); }
+};
 ACTS.heldConfirm = async el => {
   if (!await ask({title: `刪除這 ${el.dataset.n} 個 strm？`, ok: '刪除', danger: true,
     text: '會先全量同步這個任務、到 115 上重新比對一次，還是找不到的才刪（這段時間 115 上另外少掉的幾個也照「跟著刪」處理，所以數字可能多一點）。本機的 strm 和同名的 nfo、海報會刪掉，媒體庫裡的項目和觀看紀錄也跟著拿掉；115 上的檔案不受影響。'})) return;
@@ -2677,7 +2843,7 @@ function syncHtml(s) {
   const r = s.result;
   if (!s.tasks.length) return emptyState('還沒有同步任務', '到「115 網盤」的「同步」新增「115 目錄 → 本機資料夾」。', '#115/sync', '新增任務');
   if (!r.started) return '<p class="hint">還沒同步過。按「增量同步」開始，第一次會自動先跑全量。</p>';
-  const kind = r.mode === 'incremental' ? '增量' : '全量';
+  const kind = r.mode === 'incremental' ? '增量' : r.mode === 'targeted' ? '定向' : '全量';
   let h = heldHtml(s) + '<div class="row wrap mb12">';
   if (r.running) h += `<span class="pill accent"><span class="spin"></span>${kind}同步中</span><button class="btn sm ghost danger" data-act="stopJob" data-job="sync">停止</button>`;
   else h += `<span class="pill ${r.errors.length || r.stopped ? 'warn' : 'ok'}">${r.stopped ? '已停止' : r.errors.length ? '有錯誤' : '完成'}</span><span class="hint">上次${kind}同步・${ago(r.finished)}（${fmtTime(r.finished)}）</span>`;

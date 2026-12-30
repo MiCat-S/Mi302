@@ -13,8 +13,9 @@ from fakes import T0, Fake115, make
 
 
 def listings(fake: Fake115):
-    """逐層列目錄的請求（cur=1），不含只查路徑的 limit=1。"""
-    return [c for c in fake.calls if c[0] == "/files" and c[1].get("cur") == "1" and c[1].get("limit") != "1"]
+    """同步任務內逐層列目錄的請求，不含查路徑和全量後檢查漏同步的父目錄（cid=0）。"""
+    return [c for c in fake.calls if c[0] == "/files" and c[1].get("cur") == "1"
+            and c[1].get("limit") != "1" and c[1]["cid"] != "0"]
 
 
 def lookups(fake: Fake115):
@@ -110,7 +111,7 @@ def test_full_sync_uses_export_tree(tmp_path: Path):
     fake.calls.clear()
     r = sync.run(FULL)
     assert r.strm_created == 0 and r.strm_unchanged == 4
-    assert [c for c in fake.calls if c[0] == "/files" and c[1].get("cur") != "0"] == []
+    assert [p["cid"] for path, p in fake.calls if path == "/files" and p.get("cur") != "0"] == ["0"]
 
 
 def test_full_sync_falls_back_to_walk(tmp_path: Path):

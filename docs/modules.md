@@ -13,7 +13,7 @@
 重新啟動後網頁還看得到上次同步。把現有 strm 改成新網址（rewrite_strm）可以停（cancel_rewrite）：在兩個檔案之間停下，
 改好的留著，再改一次會接著改（改過的算不用改）。
 
-兩種同步方式：
+三種同步方式：
 - 全量：比對任務目錄裡所有檔案；可以刪除 115 上已不存在的 strm。
   1. 用 115 的「導出目錄樹」一次拿到所有資料夾的路徑（只有名稱）；
   2. 一次列出任務目錄底下所有檔案（有 pickcode、大小、所在資料夾 id，每頁 1150 個）；
@@ -30,6 +30,32 @@
      （例如離線下載、第三方工具上傳）。
   生活事件需要掃碼或 cookie 登入，只用開放平台時只做第 2 步。任務還沒全量同步過、
   或事件超出 115 保留的範圍時，自動改跑全量；定期全量（預設每週）查漏補缺。
+
+- 定向（targeted）只從通知指向的 115 子目錄逐層往下列。檔案路徑取它的所在目錄，同批有父子目錄就只列外層。
+  照原本的檔案大小、副檔名與同名選片規則產生或更新 strm、下載中繼資料、更新 p115_index，取消已找回檔案的待刪狀態。
+  不清理未列出的檔案、不搬走別處的檔案，也不推進整個任務的生活事件或修改時間。完成後同樣走 on_done，
+  依設定局部掃描、刮削、探測與發送 Telegram 通知。
+
+POST /p115/strm/notify 接受管理員登入或既有 API 金鑰。可同時給 path 和 paths，mode 預設 auto。
+notify_paths 把路徑去重後暫存在記憶體，回傳 accepted、mode 和 queued_paths。從最後一筆起等 15 秒，
+若同步鎖忙碌或 115 熔斷就繼續等，直到能開始才取走這批。沒有路徑、任務根目錄、無法唯一對應或指定 incremental，
+整批改走增量。關閉程式時 Workers 會喚醒並取消等待中的工作，重新啟動後由例行同步補抓。
+
+MoviePilot V3 的 Mi302Organizer 外掛可開啟 notify_enabled，預設關閉。notify_url 填 Mi302 根網址，
+notify_api_key 以 X-Emby-Token 傳送。TransferComplete 取整理結果的 file_list_new 或目標項目路徑，
+通知失敗只記警告。這三項設定只存於外掛。原有 POST /library/media/updated 一樣會將 Updates[].Path
+轉回 Mi302 路徑並掃描，已登入 115 且屬於任務的本機缺檔或遠端路徑會另送通知，現有本機檔案只掃本機。
+
+一般全量同步完成且未出錯、未停止、未熔斷時，check_missed 依任務的 115 父目錄去重，各用 list_dir(partial=True)
+只看一層。排除任務本身、祖先和子孫。結果和檢查時間存 meta 的 p115_missed_sync，失敗時記下脫敏的 error，
+保留前一次清單，不改同步結果。GET /web/api/115/missed-sync 只讀快取，可帶 show_ignored=true。
+POST /check 立即重查，熔斷中回 409。POST /ignore 以 remote 和 ignored 修改 p115_missed_ignored，
+回傳更新後的清單。ignored_count 只計算目前清單裡的忽略項目。
+
+GET /p115/strm/status 的 held 每筆附 folder_count，原本的 folders 仍只給前 20 個資料夾。
+GET /p115/strm/held/{held_id}/folders 以 q 不分大小寫搜尋相對路徑或檔名，依符合檔案數由多至少排序，
+同數量按資料夾名稱排。offset 從 0 開始，limit 預設 50、範圍 1–200，每個資料夾最多給 3 個檔名範例。
+清單已變或關閉 delete_stale 時回 404。
 
 同一個資料夾裡只差副檔名的影片（X.mkv、X.mp4）都會對到 X.strm。每個 strm 只給一支（_one_per_strm）：strm 現在指著
 哪支就留哪支（媒體資訊、觀看紀錄是它的），都不是就留最大的；其他的不產生 strm、不記進 p115_index，結果裡提醒。
@@ -67,6 +93,24 @@
 
 本機的 strm 或資料夾跟著 115 搬的時候（_move_file、_move_dir），媒體庫裡的項目和媒體資訊一起改路徑（_repath），
 項目的 id 不變：項目是用路徑認的，不改的話掃描會把舊路徑的項目刪掉、新路徑當成新項目，觀看紀錄就不見了。
+
+## embyserver/play_errors.py、routes/web/play_errors.py
+
+掃描讀取 strm 封裝格式時，同時把 pickcode 存入 items 並建立索引。舊資料庫在下一次掃描補上，
+讓 /d/{pickcode} 取直鏈失敗時可以直接找到影片和劇名，不必逐一打開媒體庫的檔案。還沒入庫的短連結只記 pickcode。
+/videos 串流按實際選中的版本記錄。play_errors 以 item_id 或 pickcode 合併，保留首次時間、累計次數和忽略狀態，
+更新最近時間、原因與 logs.redact 處理過的訊息。成功 302 會清掉對應紀錄，Scanner._after_delete 清掉已移除的項目，
+保留沒有 item_id 的短連結。
+
+管理員以 GET /web/api/play-errors 查詢。counts 是未忽略總數、忽略總數及各原因的未忽略筆數，與搜尋和分頁無關。
+reason 可選 not_found、throttled、auth、strm_invalid、other，q 搜尋片名、劇名、路徑與 pickcode，
+show_ignored=true 會一併顯示忽略項目。group 預設 flat，series 先按劇分頁再取出該頁的 episodes，
+電影和單獨短連結各自一組。每組沿用最新一筆的原因和訊息，count 合計失敗次數，episode_count 是符合條件的筆數。
+offset 從 0 開始，limit 預設 30、最多 100。
+
+POST /{error_id}/ignore 以 ignored 切換忽略。POST /{error_id}/retry 重讀目前的 strm，先檢查 Breaker，
+再清掉該 pickcode 的失敗快取和 PLAIN_UA 直鏈快取，用 PLAIN_UA 重新取一次。成功清除，失敗更新原紀錄。
+POST /clear 以 reason 清除指定原因或以 all=true 清空，包含已忽略的項目。
 
 ## embyserver/p115.py
 
@@ -648,7 +692,8 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 - notify：Telegram 通知狀態與測試
 - moviepilot：刮削、補全缺集
 - organize：整理 115 網盤（整理、集號不對的劇、刪除）
-- p115：瀏覽 115、回收站、重複檔案、媒體資訊
+- play_errors：播放失敗清單、忽略、重試與清除
+- p115：瀏覽 115、回收站、重複檔案、媒體資訊、漏同步提醒
 - server：版本、檢查更新、更新、重新啟動
 
 ## embyserver/routes/web/library.py

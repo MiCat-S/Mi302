@@ -15,7 +15,7 @@ import shutil
 import sqlite3
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -24,7 +24,7 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from . import subtitles
+from . import logs, subtitles
 from .config import P115StrmConfig, StrmTask
 from .db import Database
 from .filetypes import LIBRARY_VIDEO_EXTS, METADATA_EXTS, VIDEO_EXTS
@@ -62,6 +62,7 @@ METADATA_PACE = 0.5
 
 FULL = "full"
 INCREMENTAL = "incremental"
+TARGETED = "targeted"
 
 
 @dataclass
@@ -113,10 +114,23 @@ class HeldDeletes:
         """確認時帶回來比對，使用者確認的才會是他看到的那一份清單。"""
         return hashlib.sha1(json.dumps([self.task, sorted(self.paths)]).encode()).hexdigest()[:16]
 
-    def folders(self) -> List[dict]:
-        """照所在資料夾算各有幾個，多的在前面。"""
-        found = Counter(posixpath.dirname(p) for p in self.paths)
-        return [{"path": path, "count": n} for path, n in sorted(found.items(), key=lambda kv: (-kv[1], kv[0]))[:HELD_FOLDERS]]
+    def folders(self, q: str = "", samples: bool = False) -> List[dict]:
+        """依符合路徑或檔名的檔案數排序；狀態輪詢只統計數量，不整理檔名範例。"""
+        counts = Counter()
+        names = defaultdict(list)
+        query = q.casefold()
+        for path in self.paths:
+            if query and query not in path.casefold():
+                continue
+            folder, name = posixpath.split(path)
+            counts[folder] += 1
+            if samples:
+                names[folder].append(name)
+        folders = [{"path": path, "count": n} for path, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+        if samples:
+            for folder in folders:
+                folder["sample"] = sorted(names[folder["path"]])[:3]
+        return folders
 
 
 # Mi302 產生的 strm：{伺服器網址}/d/{pickcode}.{副檔名}，可能再附 ?/{原檔名}；伺服器網址可以帶路徑（反向代理的子路徑）
@@ -517,6 +531,11 @@ class StrmSync:
         self._life_enabled = False
         self._held = self._load_held()  # task_key → 等使用者確認才刪的 strm
         self._held_changed = False
+        self.notify_delay = 15.0
+        self._notify_lock = threading.Lock()
+        self._notify_due = 0.0
+        self._pending: Set[str] = set()
+        self._incremental = False
         self.metadata_pace = METADATA_PACE
         self._last_fetch = 0.0  # 上次為了下載中繼資料向 115 取直鏈的時間（單調時鐘）
 
@@ -720,9 +739,26 @@ class StrmSync:
         """等使用者確認才刪的 strm，一個任務一筆，給網頁顯示。"""
         if not self.cfg.delete_stale:
             return []
-        found = [(t, self._held.get(task_key(t))) for t in self.tasks]
-        return [{"id": h.id, "remote": t.remote, "local": t.local, "count": len(h.paths), "total": h.total,
-                 "unknown": h.unknown, "folders": h.folders()} for t, h in found if h]
+        out = []
+        for task in self.tasks:
+            held = self._held.get(task_key(task))
+            if held:
+                folders = held.folders()
+                out.append({"id": held.id, "remote": task.remote, "local": task.local,
+                            "count": len(held.paths), "total": held.total, "unknown": held.unknown,
+                            "folder_count": len(folders), "folders": folders[:HELD_FOLDERS]})
+        return out
+
+    def held_folders(self, held_id: str, q: str, offset: int, limit: int) -> Optional[dict]:
+        if not self.cfg.delete_stale:
+            return None
+        for task in self.tasks:
+            held = self._held.get(task_key(task))
+            if held and held.id == held_id:
+                folders = held.folders(q, samples=True)
+                return {"id": held.id, "remote": task.remote, "local": task.local, "total": len(folders),
+                        "files": sum(f["count"] for f in folders), "items": folders[offset:offset + limit]}
+        return None
 
     def confirm_held(self, held_id: str) -> bool:
         """使用者看過清單、確認要刪：在背景把那個任務全量同步一次，這次還是找不到、而且在清單裡的才刪。
@@ -788,6 +824,161 @@ class StrmSync:
             note += f"。其中 {unknown} 個不是從這個 115 目錄同步來的，先看看同步任務的 115 目錄是不是填錯了"
         self.result.notes.append(note)
 
+    # ---------------- 整理完成通知 ----------------
+
+    def _matches(self, path: str) -> Iterator[Tuple[StrmTask, str]]:
+        """通知可能用本機或 115 路徑，逐層比對，避免「電影」誤中「電影版」。"""
+        if not path or not path.startswith("/"):
+            return
+        path = path.rstrip("/") or "/"
+        for task in self.tasks:
+            for root in (Path(task.local).expanduser().as_posix(), remote_root(task)):
+                rel = _rel(root, path)
+                if rel is not None:
+                    yield task, rel
+
+    def needs_sync(self, path: str) -> bool:
+        """Emby 媒體更新通知：現有檔案只掃本機，不再列 115。"""
+        return next(self._matches(path), None) is not None and not Path(path).exists()
+
+    def _targets(self, paths: Iterable[str]) -> Dict[str, Set[str]]:
+        targets = defaultdict(set)
+        for path in paths:
+            matches = {(task_key(t), rel) for t, rel in self._matches(path)}
+            if len(matches) != 1:
+                return {}
+            key, rel = matches.pop()
+            if Path(rel).suffix.lower() in LIBRARY_VIDEO_EXTS | METADATA_EXTS:
+                rel = posixpath.dirname(rel)
+            if not rel:
+                return {}
+            targets[key].add(rel)
+        return targets
+
+    def notify_paths(self, paths: Iterable[str], mode: str = "auto") -> dict:
+        """最後一筆通知後等 15 秒。整批有一筆無法定向，就一起交給生活事件增量。"""
+        paths = set(paths)
+        with self._notify_lock:
+            self._pending.update(paths)
+            self._incremental |= mode == INCREMENTAL or not paths or not self._targets(paths)
+            start = not self._notify_due
+            self._notify_due = time.monotonic() + self.notify_delay
+            if start:
+                self.workers.start(self._wait_notifications)
+            return {"accepted": True, "mode": INCREMENTAL if self._incremental else TARGETED,
+                    "queued_paths": len(self._pending)}
+
+    def _wait_notifications(self) -> None:
+        """等到能佔住同步鎖才取走通知；同步期間又來的通知另成一批。"""
+        while not self._stop.wait(max(0, self._notify_due - time.monotonic())):
+            if self.p115.breaker.tripped or self._lock.locked():
+                self._stop.wait(0.5)
+                continue
+            with self._notify_lock:
+                if time.monotonic() < self._notify_due:
+                    continue
+                targets = {} if self._incremental else self._targets(self._pending)
+                mode = TARGETED if targets else INCREMENTAL
+                if self._begin(mode):
+                    batch, self._pending = self._pending, set()
+                    self._incremental = False
+                    self._notify_due = 0.0
+                    break
+        else:
+            return
+        self._run_started(mode, targets=targets)
+        if self.p115.breaker.tripped and not self.workers.halted:
+            # 列到一半才被限流，尚未處理的目錄也要在冷卻後補上。
+            self.notify_paths(batch, INCREMENTAL if mode == INCREMENTAL else "auto")
+
+    def _run_targeted(self, targets: Dict[str, Set[str]]) -> None:
+        for task in self.tasks:
+            folders = targets.get(task_key(task), set())
+            for folder in sorted(folders):
+                if self.workers.halted or self.p115.breaker.tripped:
+                    return
+                if not _inside_any(folder, folders):
+                    self._guard(task, lambda: self._sync_folder(task, folder))
+
+    def _sync_folder(self, task: StrmTask, folder: str) -> None:
+        """只補寫通知範圍，不搬舊檔、不推進生活事件進度。移動、刪除由正常同步核對。"""
+        ctx = _Ctx(task, self.p115.db)
+        remote = posixpath.join(ctx.root, folder)
+        self.p115.breaker.check()
+        cid = self.p115.dir_id(remote)
+        ctx.index.set(cid, folder, True)
+        videos, metadata = [], []
+        for rel, info in self.p115.walk(cid, folder, self.cfg.request_delay, dirs=True):
+            self.workers.check()
+            if info["is_dir"]:
+                if safe_rel(rel):
+                    ctx.index.set(info["id"], rel, True)
+            elif Path(rel).suffix.lower() in VIDEO_EXTS:
+                videos.append((rel, info))
+            else:
+                metadata.append((rel, info))
+        restored = set()
+        for rel, info in self._one_per_strm(remote, ctx.local, videos) + metadata:
+            self.workers.check()
+            target = self._target(rel, info)
+            if target is None or not self._handle_file(ctx.local, target, info):
+                continue
+            path = target.as_posix()
+            ctx.index.drop_others(path, info["id"])
+            ctx.index.set(info["id"], path, False)
+            restored.add(path)
+        self._change_held(task, lambda p: None if p in restored else p)
+
+    # ---------------- 漏同步提醒 ----------------
+
+    def _ignored_dirs(self) -> Set[str]:
+        return set(json.loads(self.p115.db.get_meta("p115_missed_ignored") or "[]"))
+
+    def ignore_missed(self, remote: str, ignored: bool) -> None:
+        db = self.p115.db
+        with db.transaction() as conn:
+            saved = conn.execute("SELECT value FROM meta WHERE key='p115_missed_ignored'").fetchone()
+            paths = set(json.loads(saved[0])) if saved else set()
+            if ignored:
+                paths.add(remote)
+            else:
+                paths.discard(remote)
+            db.set_meta("p115_missed_ignored", json.dumps(sorted(paths)))
+
+    def missed_status(self, show_ignored: bool = False) -> dict:
+        raw = self.p115.db.get_meta("p115_missed_sync")
+        cached = json.loads(raw) if raw else {"checked_at": None, "error": "", "items": []}
+        ignored = self._ignored_dirs()
+        items = [dict(item, ignored=item["remote"] in ignored) for item in cached["items"]]
+        return {**cached, "ignored_count": sum(item["ignored"] for item in items),
+                "items": [item for item in items if show_ignored or not item["ignored"]]}
+
+    def check_missed(self) -> None:
+        """只看各任務上一層。查詢失敗留著上次的結果，不能把沒查到當成沒有。"""
+        roots = {remote_root(t) for t in self.tasks}
+        items = []
+        db = self.p115.db
+        try:
+            for parent in sorted({posixpath.dirname(root) for root in roots if root != "/"}):
+                if self._stop.is_set():
+                    return
+                self.p115.breaker.check()
+                cid = self.p115.dir_id(parent)
+                self.p115.breaker.check()
+                for entry in self.p115.list_dir(cid, partial=True):
+                    if not entry["is_dir"]:
+                        continue
+                    remote = posixpath.join(parent, entry["name"])
+                    if not any(_rel(root, remote) is not None or _rel(remote, root) is not None for root in roots):
+                        items.append({"remote": remote, "parent": parent})
+            error = ""
+        except Exception as exc:
+            error = logs.redact(str(exc))
+            log.warning("檢查 115 漏同步目錄失敗：%s", error)
+            raw = db.get_meta("p115_missed_sync")
+            items = json.loads(raw)["items"] if raw else []
+        db.set_meta("p115_missed_sync", json.dumps({"checked_at": int(time.time()), "items": items, "error": error}))
+
     # ---------------- 執行 ----------------
 
     def run(self, mode: str = FULL) -> SyncResult:
@@ -806,21 +997,28 @@ class StrmSync:
         self._latest = None
         return True
 
-    def _run_started(self, mode: str, confirmed: Optional[HeldDeletes] = None) -> SyncResult:
+    def _run_started(self, mode: str, confirmed: Optional[HeldDeletes] = None,
+                     targets: Optional[Dict[str, Set[str]]] = None) -> SyncResult:
         """confirmed：使用者確認要刪的清單，只全量同步那一個任務。"""
+        r = self.result
         try:
-            self._run(mode, confirmed)
+            if targets:
+                self._run_targeted(targets)
+            else:
+                self._run(mode, confirmed)
+            if (mode == FULL and not confirmed and self.tasks and not r.errors
+                    and not self.workers.halted and not self.p115.breaker.tripped):
+                self.check_missed()
         finally:
             if self._held_changed:
                 self._save_held()
-            self.result.running = False
-            self.result.finished = time.time()
+            r.running = False
+            r.finished = time.time()
             self._lock.release()
-        r = self.result
         self._save_last_result(r)
         log.info(
             "115 strm %s同步完成：生活事件 %s，搬移 %s，新增/更新 %s（新檔 %s），未變 %s，下載中繼資料 %s，刪除 %s，錯誤 %s",
-            "增量" if mode == INCREMENTAL else "全量", r.events, r.moved,
+            {INCREMENTAL: "增量", TARGETED: "定向"}.get(mode, "全量"), r.events, r.moved,
             r.strm_created, len(r.new_files), r.strm_unchanged, r.metadata_downloaded, r.removed, len(r.errors),
         )
         if self.on_done:
