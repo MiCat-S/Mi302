@@ -214,6 +214,12 @@ main{min-width:0;padding:32px 40px 80px}
 .chip{background:var(--panel2);border-radius:10px;padding:8px 12px;min-width:76px}
 .chip .n{font-weight:600;font-size:var(--fs-lg);letter-spacing:-.012em}.chip .l{color:var(--muted);font-size:var(--fs-xs)}
 .chip.hl{background:var(--accent-soft);border-color:transparent}.chip.hl .n{color:var(--accent)}
+button.chip{border:1px solid transparent;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:background .15s,border-color .15s}
+button.chip:hover{background:var(--seg)}
+button.chip.on{background:var(--accent-soft);border-color:var(--accent)}
+button.chip.on .n{color:var(--accent)}
+.ubar{height:5px;border-radius:3px;background:var(--seg);overflow:hidden;margin-top:6px}.ubar>i{display:block;height:100%;border-radius:3px;background:var(--accent);min-width:2px}.ubar.bytes>i{background:var(--ok)}
+.chk-inline{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;font-size:var(--fs-sm);color:var(--muted)}.chk-inline input{width:auto;margin:0;padding:0;flex:none}
 .list>.li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .list>.li:first-child{border-top:0;padding-top:0}.list>.li:last-child{padding-bottom:0}
 .li .main{flex:1;min-width:0}.li .main b{word-break:break-all}
@@ -233,6 +239,7 @@ main{min-width:0;padding:32px 40px 80px}
 .empty{text-align:center;padding:24px 12px;color:var(--muted)}.empty b{display:block;color:var(--fg);margin-bottom:4px}
 .notice{padding:10px 12px;border-radius:10px;font-size:var(--fs-sm);background:var(--panel2);border:1px solid var(--line)}
 .notice.stack{padding:var(--gap)}  /* 當成小表單框（新增同步任務）時，內距和裡面的欄位間距一樣 */
+.notice.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
 .notice.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .notice.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
 /* 前提沒滿足（還沒登入 115、還沒設定 MoviePilot）的卡片：只留說明（.gk）和「去登入／去設定」，其餘控制項收起來，免得按了才失敗 */
@@ -480,6 +487,10 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <div class="card-b js-mp"><p class="hint">讀取中…</p></div>
         </div>
       </div>
+      <div class="card mt16 hidden" id="ovHealthCard">
+        <div class="card-h"><h2>今日 115 用量與狀態</h2><div class="row gap6"><a href="#115/usage" class="btn sm ghost">讀取用量</a><a href="#logs/diag" class="btn sm">配置體檢</a></div></div>
+        <div class="card-b stack" id="ovHealthBody"></div>
+      </div>
     </section>
 
     <!-- 媒體庫 -->
@@ -525,9 +536,9 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       </div>
 
       <div class="card" id="introCard" data-sub="intro" role="tabpanel">
-        <div class="card-h"><h2>片頭片尾</h2><div class="row gap6"><button class="btn ghost" onclick="clearIntro(true)">清除線上快取</button><button class="btn ghost" onclick="clearIntro(false)">清除全部</button></div></div>
+        <div class="card-h"><h2>片頭片尾</h2><button class="btn ghost" onclick="clearIntro()">清除…</button></div>
         <div class="card-b stack">
-          <p class="hint">優先順序：手動設定 &gt; 播放行為學到 &gt; 匯入的 X-mediainfo.json 標記 &gt; 線上片頭片尾庫。學得不準的可以搜尋劇名、按「編輯」手動設定。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/片頭片尾跳過" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint">套用順序：手動 &gt; 播放行為學習 &gt; 匯入標記 &gt; 線上庫。點各季的「編輯」可手動覆蓋。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/片頭片尾跳過" target="_blank" rel="noopener">說明</a></p>
           <div id="introStat"><p class="hint">讀取中…</p></div>
           <div class="logbar"><input id="introQ" type="search" placeholder="搜尋劇名（還沒學到的劇也找得到）" oninput="soon('introQ', () => loadIntroSeasons(1))"></div>
           <div id="introList" class="list"></div>
@@ -548,7 +559,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="purgeCard" data-sub="del" role="tabpanel">
         <div class="card-h"><h2>刪除影片</h2></div>
         <div class="card-b stack">
-          <p class="hint gk">挑電影、整部劇、某一季或某幾集，連 115 上的原檔一起刪。有好幾個版本的電影或單集，勾整部或整集是全部版本，展開可以只挑其中一個。按「刪除選取的…」會先到 115 核對，列出要刪的每一支，確認後才移到 115 回收站（在 115 可以還原），本機的 strm、刮削資料和媒體庫裡的也拿掉。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描#刪除影片" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">勾選電影、劇集、單季、單集或特定版本，核對後連同 115 原檔一起移到回收站（可在 115 還原）。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描#刪除影片" target="_blank" rel="noopener">說明</a></p>
           <div class="js-gate gk"></div>
           <div id="purgeJob" class="gk" aria-live="polite"></div>
           <div class="logbar"><input id="purgeQ" type="search" placeholder="搜尋片名" aria-label="搜尋要刪的片名" oninput="soon('purgeQ', () => loadPurgeTitles(1))">
@@ -565,13 +576,13 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="playErrCard" data-sub="playerr" role="tabpanel">
         <div class="card-h"><h2>播放失敗清單</h2><div class="row gap6"><button class="btn ghost sm" onclick="loadPlayErrors()">重新整理</button><button class="btn ghost sm" onclick="clearPlayErrors()">清除紀錄</button></div></div>
         <div class="card-b stack">
-          <p class="hint">記錄播放時向 115 取直鏈失敗或 strm 內容無效的項目；之後播通會自動清除。可以按原因篩選、按劇歸併、忽略或直接點「重試」測試取直鏈。</p>
+          <p class="hint">記錄取 115 直鏈失敗或 strm 無效的項目，播通後自動清除；點下方統計數可直接篩選。</p>
           <div id="peCounts"></div>
           <div class="logbar">
             <input id="peQ" type="search" placeholder="搜尋片名、劇名、路徑或 pickcode" oninput="soon('peQ', () => loadPlayErrors(1))">
             <select id="peReason" onchange="loadPlayErrors(1)"><option value="">全部原因</option><option value="not_found">檔案不存在／無效</option><option value="throttled">115 限流熔斷</option><option value="auth">115 登入失效</option><option value="strm_invalid">strm 內容無效</option><option value="other">其他錯誤</option></select>
             <select id="peGroup" onchange="loadPlayErrors(1)"><option value="flat">逐筆顯示</option><option value="series">按劇歸併</option></select>
-            <label class="row gap6 hint"><input id="peShowIgn" type="checkbox" onchange="loadPlayErrors(1)">顯示已忽略</label>
+            <label class="chk-inline"><input id="peShowIgn" type="checkbox" onchange="loadPlayErrors(1)">顯示已忽略</label>
           </div>
           <div id="peList" class="list"></div>
         </div>
@@ -647,9 +658,10 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       </div>
 
       <div class="card" id="missedCard" data-sub="sync" role="tabpanel">
-        <div class="card-h"><h2>漏同步提醒</h2><div class="row gap6"><label class="row gap6 hint"><input id="missedShowIgn" type="checkbox" onchange="loadMissed()">顯示已忽略</label><button class="btn sm" id="missedBtn" onclick="checkMissed()">立即檢查</button></div></div>
+        <div class="card-h"><h2>漏同步提醒</h2><div class="row gap6"><label class="chk-inline"><input id="missedShowIgn" type="checkbox" onchange="loadMissed()">顯示已忽略</label><button class="btn sm" id="missedBtn" onclick="checkMissed()">立即檢查</button></div></div>
         <div class="card-b stack">
-          <p class="hint">檢查同步任務上層資料夾裡，有沒有新增但還沒設進同步任務的 115 子資料夾。全量同步正常完成後也會自動更新。</p>
+          <p class="hint gk">檢查同步任務上層資料夾中未納入同步的新子資料夾；全量同步完成後也會自動更新。</p>
+          <div class="js-gate gk"></div>
           <div id="missedStat"><p class="hint">讀取中…</p></div>
           <div id="missedList" class="list"></div>
         </div>
@@ -676,9 +688,9 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       </div>
 
       <div class="card" id="usageCard" data-sub="usage" role="tabpanel">
-        <div class="card-h"><h2>115 讀取用量</h2><div class="row gap6"><select id="usageDays" onchange="loadUsage()"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="35">近 35 天</option></select><button class="btn sm ghost" onclick="loadUsage()">重新整理</button><button class="btn sm ghost" onclick="clearUsage()">清除歷史</button></div></div>
+        <div class="card-h"><h2>115 讀取用量</h2><div class="row gap6"><select id="usageDays" class="w-auto" onchange="loadUsage()"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="35">近 35 天</option></select><button class="btn sm ghost" onclick="loadUsage()">重新整理</button><button class="btn sm ghost" onclick="clearUsage()">清除歷史</button></div></div>
         <div class="card-b stack">
-          <p class="hint">集中記錄 Mi302 各模組向 115 發出的實際請求（命中快取不計次）。「Mi302 讀取量」僅統計 Mi302 本身向 115 讀取或下載的資料量（媒體資訊探測、ISO 讀取、下載 nfo／海報／字幕）；播放器走 302 直連看片的流量不經過這台機器，不會算在裡面。</p>
+          <p class="hint">統計 Mi302 各模組向 115 發出的實際請求（命中快取不計次）。「Mi302 讀取量」僅含伺服器本身探測與下載中繼資料的流量，不含播放器 302 直連看片流量。</p>
           <div id="usageStat"><p class="hint">讀取中…</p></div>
           <div id="usageMods" class="list"></div>
           <div class="stack sect">
@@ -1024,10 +1036,11 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 日誌 -->
     <section id="tab-logs" class="page hidden" aria-labelledby="nav-logs">
       <div class="page-h">
-        <div><h1>日誌</h1><p class="sub">同步、刮削、播放和錯誤的紀錄，最新的在最上面。這裡顯示最近 <span id="logMax">1000</span> 筆，完整紀錄在日誌檔 <code id="logFile"></code>。</p></div>
-        <button class="btn" onclick="downloadLog()"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>下載日誌檔</button>
+        <div><h1>日誌與體檢</h1><p class="sub">查看運作日誌，或一鍵檢查 115、MoviePilot、Telegram 等服務的設定與連線狀態。</p></div>
+        <button class="btn" data-sub="log" onclick="downloadLog()"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>下載日誌檔</button>
       </div>
-      <div class="card">
+      <div class="seg mb16 subtabs" role="tablist" aria-label="日誌與體檢"><button data-act="sub" data-sub="log" role="tab" aria-selected="false">日誌</button><button data-act="sub" data-sub="diag" role="tab" aria-selected="false">配置體檢</button></div>
+      <div class="card" data-sub="log" role="tabpanel">
         <div class="card-h logbar">
           <select id="logLevel" onchange="loadLogs(true)" aria-label="等級">
             <option value="DEBUG">全部</option><option value="INFO" selected>一般</option>
@@ -1040,7 +1053,15 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-f">
           <label class="switch grow p0"><input type="checkbox" id="logDebug" onchange="setLogLevel(this.checked)"><span class="track"></span>
             <span class="lbl">詳細模式<small>另外記錄每個播放器請求。播放器連不上、播不了的時候打開，找完原因再關掉</small></span></label>
-          <span id="logFiles" class="hint"></span>
+          <span class="hint">顯示最近 <span id="logMax">1000</span> 筆・完整日誌 <code id="logFile"></code>・<span id="logFiles"></span></span>
+        </div>
+      </div>
+      <div class="card" id="diagCard" data-sub="diag" role="tabpanel">
+        <div class="card-h"><h2>一鍵配置體檢</h2><div class="row gap6"><button class="btn sm ghost" onclick="loadDiag(false)">快速檢查</button><button class="btn sm primary" id="diagBtn" onclick="loadDiag(true)">完整連通體檢</button></div></div>
+        <div class="card-b stack">
+          <p class="hint">快速檢查只看本機狀態；「完整連通體檢」會另外實測 MoviePilot 與 qBittorrent 連線。點統計數可直接篩選。</p>
+          <div id="diagStat"><p class="hint">讀取中…</p></div>
+          <div id="diagList" class="list"></div>
         </div>
       </div>
     </section>
@@ -1050,7 +1071,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="page-h">
         <div><h1>設定</h1><p class="sub">設定都存在設定檔 <code id="cfgPath"></code>，儲存時自動寫入（舊檔留成 .bak）。直接改檔案也可以，重新整理網頁就會套用。</p></div>
       </div>
-      <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="notify" role="tab" aria-selected="false">通知</button><button data-act="sub" data-sub="diag" role="tab" aria-selected="false">配置體檢</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
+      <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="notify" role="tab" aria-selected="false">通知</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
       <div class="card" data-sub="general" role="tabpanel">
         <div class="card-h"><h2>伺服器</h2></div>
         <div class="card-b stack">
@@ -1068,16 +1089,14 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <label class="switch"><input type="checkbox" data-key="server.auto_mark_previous_watched" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">看完一集自動將前面集數標成已看<small>預設關閉。停止播放劇集並達到下方比例時，自動把同一季前面還沒標已看的集數補標為已看（不含特別篇）</small></span></label>
           <label class="field maxw280"><span>補標進度比例</span><input type="number" step="0.05" min="0.1" max="0.95" data-key="server.auto_mark_previous_ratio"><small>0.1–0.95，預設 0.5（播超過一半才補標）</small></label>
           <label class="switch"><input type="checkbox" data-key="server.yield_to_playback" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">有人正在播放時後台探測暫停讓路<small>預設開啟。偵測到播放器正在看片時，批次探測自動暫停讓路，避免和播放搶 115 連線和配額</small></span></label>
-          <div class="row wrap gap6">
-            <label class="field maxw280 grow"><span>中文字幕預設偏好</span><select data-key="server.preferred_zh_subtitle"><option value="auto">自動（不干預，照檔案預設）</option><option value="chs">優先簡體中文</option><option value="cht">優先繁體中文</option><option value="bilingual">優先雙語／中英字幕</option></select><small>電影與沒有單獨記憶的劇集會依此挑選預設字幕；劇集切換過音軌或字幕後會按使用者記住，後續集自動沿用</small></label>
-            <button class="btn sm ghost" onclick="clearTracks()">清除按劇記憶的選軌</button>
-          </div>
+          <label class="field maxw320"><span>中文字幕預設偏好</span><select data-key="server.preferred_zh_subtitle"><option value="auto">自動（不干預，照檔案預設）</option><option value="chs">優先簡體中文</option><option value="cht">優先繁體中文</option><option value="bilingual">優先雙語／中英字幕</option></select><small>電影與沒有單獨記憶的劇集會依此挑選預設字幕；劇集切換過音軌或字幕後會按使用者記住，後續集自動沿用</small></label>
+          <div class="row wrap gap6"><button class="btn sm ghost" onclick="clearTracks()">清除按劇記憶的選軌</button><span class="hint">清除後各部劇回到檔案預設或上面的字幕偏好</span></div>
         </div>
       </div>
       <div class="card" id="notifyCard" data-sub="notify" role="tabpanel">
         <div class="card-h"><h2>Telegram 通知</h2><button class="btn sm" id="notifyTestBtn" onclick="notifyTest()">發送測試訊息</button></div>
         <div class="card-b stack">
-          <p class="hint">推送 115 限流／登入失效／待確認刪除告警、新片入庫通知與同步摘要。填好 Bot Token 和 Chat ID 後可以先點「發送測試訊息」確認連線。</p>
+          <p class="hint">推送 115 告警、新片入庫與同步摘要；填好 Token 與 Chat ID 後可直接點「發送測試訊息」驗證。</p>
           <div id="notifyStat"><p class="hint">讀取中…</p></div>
           <div id="notifyTestOut" aria-live="polite"></div>
           <label class="switch"><input type="checkbox" data-key="telegram.enabled" onchange="saveToggle(this, pollNotify)"><span class="track"></span><span class="lbl">開啟 Telegram 通知<small>切換後馬上生效</small></span></label>
@@ -1093,14 +1112,6 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
             <label class="switch"><input type="checkbox" data-key="telegram.added_favorites_only" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">劇集只通知收藏的劇<small>勾選後只有任一使用者收藏的劇會發新集通知（不影響電影）</small></span></label>
             <label class="switch"><input type="checkbox" data-key="telegram.notify_sync_summary" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">同步摘要<small>每次 115 同步有新增檔案或錯誤時發送一則數量摘要</small></span></label>
           </div>
-        </div>
-      </div>
-      <div class="card" id="diagCard" data-sub="diag" role="tabpanel">
-        <div class="card-h"><h2>一鍵配置體檢</h2><div class="row gap6"><button class="btn sm ghost" onclick="loadDiag(false)">快速檢查</button><button class="btn sm primary" id="diagBtn" onclick="loadDiag(true)">完整連通體檢</button></div></div>
-        <div class="card-b stack">
-          <p class="hint">集中檢查 115 帳號、同步任務、ffprobe、MoviePilot、qBittorrent、Telegram、線上片頭庫、代理與播放失敗。快速檢查只看本機狀態；「完整連通體檢」會另外實測 MoviePilot 與 qBittorrent 連線。</p>
-          <div id="diagStat"><p class="hint">讀取中…</p></div>
-          <div id="diagList" class="list"></div>
         </div>
       </div>
       <div class="card" data-sub="webdav" role="tabpanel">
@@ -1272,6 +1283,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <h2 id="mTitle"></h2>
       <p id="mText" class="hint"></p>
       <input id="mInput" class="hidden" aria-labelledby="mTitle" aria-describedby="mText">
+      <label id="mCheckRow" class="chk-inline hidden"><input id="mCheck" type="checkbox"><span id="mCheckLbl"></span></label>
     </div>
     <div class="card-f fe"><button class="btn" value="cancel">取消</button><button class="btn primary" id="mOk" value="ok">確定</button></div>
   </form>
@@ -1376,14 +1388,15 @@ function toast(text, kind = '') {
   $('toasts').appendChild(t); setTimeout(() => t.remove(), kind === 'bad' ? 6000 : 2600);
 }
 function note(el, text, kind = '') { el.className = 'notice ' + kind; el.textContent = text; el.classList.toggle('hidden', !text); }
-function ask({title, text = '', input = null, ok = '確定', danger = false}) {
+function ask({title, text = '', input = null, check = '', ok = '確定', danger = false}) {
   return new Promise(res => {
-    const m = $('modal'), inp = $('mInput');
+    const m = $('modal'), inp = $('mInput'), cr = $('mCheckRow'), cb = $('mCheck');
     $('mTitle').textContent = title; $('mText').textContent = text; $('mText').classList.toggle('hidden', !text);
     inp.classList.toggle('hidden', !input); inp.type = input || 'text'; inp.value = '';
+    cr.classList.toggle('hidden', !check); $('mCheckLbl').textContent = check; cb.checked = false;
     $('mOk').textContent = ok; $('mOk').className = 'btn ' + (danger ? 'danger solid' : 'primary');
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); m.close('ok'); } };
-    m.returnValue = ''; m.onclose = () => res(m.returnValue === 'ok' ? (input ? inp.value : true) : null);
+    m.returnValue = ''; m.onclose = () => res(m.returnValue === 'ok' ? (input ? inp.value : check ? {checked: cb.checked} : true) : null);
     m.showModal(); if (input) inp.focus();
   });
 }
@@ -1517,7 +1530,7 @@ async function logoutWeb() {
   show('login');
 }
 
-const PAGES = {overview: () => loadOverview(), libraries: () => loadLibs(), '115': () => load115(false), tools: () => {}, moviepilot: () => loadMP(), users: () => loadUsers(), logs: () => loadLogs(true), settings: () => {}};
+const PAGES = {overview: () => loadOverview(), libraries: () => loadLibs(), '115': () => load115(false), tools: () => {}, moviepilot: () => loadMP(), users: () => loadUsers(), logs: () => {}, settings: () => {}};
 // 頁內分頁：頁面上方一排按鈕（data-sub），一次只顯示那一組卡片；網址是 #頁/分頁，沒指定就回到上次看的那個。
 // 值是切到那個分頁時要讀的資料（null = 頁面本身讀過了）
 const SUBS = {
@@ -1526,7 +1539,8 @@ const SUBS = {
     share: () => loadShare(), rapid: () => loadRapid(), recycle: () => { loadRecycle(0); loadDeleted(0); }},
   tools: {browse: () => openBrowse(), organize: () => organizeLoad(1), dup: () => loadDupes(), empty: () => loadEmpty()},
   moviepilot: {conn: null, scrape: null, fill: () => { restoreSeriesLimit(); loadSeries(1); }, qb: () => pollQB(), emby: () => loadKeys()},
-  settings: {general: null, notify: () => pollNotify(), diag: () => loadDiag(false), webdav: () => davShow(), strm: null, zh: () => pollPeople(), backup: () => loadBackups(), about: null},
+  logs: {log: () => loadLogs(true), diag: () => loadDiag(false)},
+  settings: {general: null, notify: () => pollNotify(), webdav: () => davShow(), strm: null, zh: () => pollPeople(), backup: () => loadBackups(), about: null},
 };
 function subOf(page, want) {
   const subs = SUBS[page];
@@ -1539,7 +1553,7 @@ function showSub(page, sub) {
     b.classList.toggle('on', b.dataset.sub === sub); b.setAttribute('aria-selected', b.dataset.sub === sub);
     b.tabIndex = b.dataset.sub === sub ? 0 : -1;  // Tab 鍵只停在選中的那個，其他用方向鍵
   }
-  for (const el of box.querySelectorAll(':scope > [data-sub]')) el.classList.toggle('hidden', !el.dataset.sub.split(' ').includes(sub));
+  for (const el of box.querySelectorAll(':scope > [data-sub], :scope > .page-h [data-sub]')) el.classList.toggle('hidden', !el.dataset.sub.split(' ').includes(sub));
   const seg = box.querySelector('.subtabs'), on = seg?.querySelector('button.on');
   if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft += on.getBoundingClientRect().left - seg.getBoundingClientRect().left - (seg.clientWidth - on.offsetWidth) / 2;
   try { localStorage.setItem('mi302.sub.' + page, sub); } catch (e) {}
@@ -1557,7 +1571,7 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); next.focus(); next.click();
 });
 // 搬過家的分頁：舊網址（書籤、說明文件）轉到新的位置
-const MOVED = {browse: 'tools/browse', '115/organize': 'tools/organize', 'tools/mi': 'libraries/mi', 'tools/intro': 'libraries/intro'};
+const MOVED = {browse: 'tools/browse', '115/organize': 'tools/organize', 'tools/mi': 'libraries/mi', 'tools/intro': 'libraries/intro', 'settings/diag': 'logs/diag'};
 let routed = false;
 function focusPage() {
   const h = document.querySelector('section.page:not(.hidden) h1');
@@ -1681,21 +1695,29 @@ async function loadUsage() {
     : r.active_playbacks ? `<span class="pill accent">活躍播放 ${r.active_playbacks}</span>`
     : `<span class="pill ok">${r.yield_enabled ? '待機中（已開播放讓路）' : '播放讓路已關閉'}</span>`;
   let sh = `<div class="row wrap mb12">${yBadge}<span class="hint">近一小時探測直鏈：${hr.used || 0}${hr.limit ? ' / ' + hr.limit : ''}${hr.waiting_until ? '（已達上限，' + fmtTime(hr.waiting_until) + ' 後繼續）' : ''}</span></div>`;
-  sh += `<div class="chips">${chip(t.requests || 0, '今日 115 請求')}${chip(t.direct_links || 0, '今日取直鏈')}${chip(t.bytes_read ? fmtSize(t.bytes_read) : '0 B', '今日 Mi302 讀取量')}</div>`;
+  sh += `<div class="chips">${chip(t.requests || 0, '今日 115 請求', true)}${chip(t.direct_links || 0, '今日取直鏈')}${chip(t.bytes_read ? fmtSize(t.bytes_read) : '0 B', '今日 Mi302 讀取量')}</div>`;
   setHtml($('usageStat'), sh);
   const mbox = $('usageMods');
-  const mods = Object.entries(t.by_module || {});
-  mbox.innerHTML = mods.length ? '' : '<p class="hint">今日還沒有 115 讀取紀錄。</p>';
+  const mods = Object.entries(t.by_module || {}).sort((a, b) => (b[1].requests - a[1].requests) || (b[1].bytes_read - a[1].bytes_read));
+  const maxModReq = Math.max(1, ...mods.map(([, v]) => v.requests || 0));
+  const maxModBytes = Math.max(0, ...mods.map(([, v]) => v.bytes_read || 0));
+  mbox.innerHTML = mods.length ? '' : emptyState('今日還沒有 115 讀取紀錄', '同步、探測、播放直鏈與網盤工具向 115 發出的請求都會即時記在這裡。');
   for (const [k, v] of mods) {
+    const reqPct = Math.max(2, Math.round((v.requests || 0) / maxModReq * 100));
+    const byteBar = maxModBytes && v.bytes_read ? `<div class="ubar bytes" title="Mi302 讀取量占比"><i style="width:${Math.max(2, Math.round(v.bytes_read / maxModBytes * 100))}%"></i></div>` : '';
     const row = document.createElement('div'); row.className = 'li';
-    row.innerHTML = `<div class="main"><b>${esc(USAGE_MOD[k] || k)}</b><div class="sub">請求 ${v.requests} 次・取直鏈 ${v.direct_links} 次・Mi302 讀取量 ${v.bytes_read ? fmtSize(v.bytes_read) : '0 B'}</div></div>`;
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(USAGE_MOD[k] || k)}</b><span class="hint">請求 ${v.requests} 次・直鏈 ${v.direct_links} 次・讀取量 ${v.bytes_read ? fmtSize(v.bytes_read) : '0 B'}</span></div>` +
+      `<div class="ubar" title="請求次數占比"><i style="width:${reqPct}%"></i></div>${byteBar}</div>`;
     mbox.appendChild(row);
   }
   const dbox = $('usageList'); dbox.innerHTML = '';
-  for (const d of r.days || []) {
+  const list = r.days || [], maxDayReq = Math.max(1, ...list.map(d => d.requests || 0));
+  for (const d of list) {
     const row = document.createElement('div'); row.className = 'li';
-    const parts = Object.entries(d.by_module || {}).map(([k, v]) => `${USAGE_MOD[k] || k} ${v.requests}次${v.bytes_read ? '/' + fmtSize(v.bytes_read) : ''}`).join('、');
-    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(d.day)}</b><span class="hint">請求 ${d.requests}・直鏈 ${d.direct_links}・Mi302 讀取量 ${d.bytes_read ? fmtSize(d.bytes_read) : '0 B'}</span></div>${parts ? `<div class="sub">${esc(parts)}</div>` : ''}</div>`;
+    const parts = Object.entries(d.by_module || {}).sort((a, b) => b[1].requests - a[1].requests)
+      .map(([k, v]) => `${USAGE_MOD[k] || k} ${v.requests}次${v.bytes_read ? '/' + fmtSize(v.bytes_read) : ''}`).join('、');
+    const bar = d.requests ? `<div class="ubar"><i style="width:${Math.max(2, Math.round(d.requests / maxDayReq * 100))}%"></i></div>` : '';
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(d.day)}</b><span class="hint">請求 ${d.requests}・直鏈 ${d.direct_links}・Mi302 讀取量 ${d.bytes_read ? fmtSize(d.bytes_read) : '0 B'}</span></div>${bar}${parts ? `<div class="sub mt4">${esc(parts)}</div>` : ''}</div>`;
     dbox.appendChild(row);
   }
 }
@@ -1705,6 +1727,14 @@ async function clearUsage() {
   catch (e) { toast(e.message, 'bad'); }
 }
 const DIAG_PILL = {ok: ['ok', '正常'], warn: ['warn', '注意'], error: ['bad', '異常'], off: ['', '未開']};
+let diagFilter = '';
+function filterChip(value, label, act, data, active) {
+  return `<button type="button" class="chip${active ? ' on' : ''}" data-act="${act}" ${data}><div class="n">${esc(String(value))}</div><div class="l">${esc(label)}</div></button>`;
+}
+ACTS.diagFilter = el => {
+  diagFilter = diagFilter === el.dataset.st ? '' : el.dataset.st;
+  renderDiag();
+};
 async function loadDiag(full) {
   const btn = $('diagBtn');
   if (full && btn) btn.disabled = true;
@@ -1713,11 +1743,19 @@ async function loadDiag(full) {
   try { r = await api(full ? '/web/api/diagnostics/check' : '/web/api/diagnostics', full ? {method: 'POST'} : undefined); }
   catch (e) { $('diagStat').innerHTML = failHtml(e); if (btn) btn.disabled = false; return; }
   finally { if (btn) btn.disabled = false; }
+  S.diag = r;
+  renderDiag();
+}
+function renderDiag() {
+  const r = S.diag;
+  if (!r) return;
   const s = r.summary || {};
-  setHtml($('diagStat'), `<div class="row wrap mb12"><span class="pill ${r.online_probed ? 'accent' : ''}">${r.online_probed ? '完整連通體檢' : '快速本機檢查'}</span><span class="hint">檢查於 ${fmtTime(r.checked_at)}</span></div>` +
-    `<div class="chips">${chip(s.ok || 0, '正常', true)}${chip(s.warn || 0, '注意')}${chip(s.error || 0, '異常')}${chip(s.off || 0, '未開')}</div>`);
+  setHtml($('diagStat'), `<div class="row wrap mb12"><span class="pill ${r.online_probed ? 'accent' : ''}">${r.online_probed ? '完整連通體檢' : '快速本機檢查'}</span><span class="hint">檢查於 ${fmtTime(r.checked_at)}${diagFilter ? '・目前篩選：' + (DIAG_PILL[diagFilter]?.[1] || diagFilter) : ''}</span></div>` +
+    `<div class="chips">${[['ok', '正常'], ['warn', '注意'], ['error', '異常'], ['off', '未開']].map(([k, lbl]) => filterChip(s[k] || 0, lbl, 'diagFilter', `data-st="${k}"`, diagFilter === k)).join('')}</div>`);
   const box = $('diagList'); box.innerHTML = '';
-  for (const it of r.items || []) {
+  const items = (r.items || []).filter(it => !diagFilter || it.status === diagFilter);
+  if (!items.length) { box.innerHTML = emptyState('沒有這個狀態的項目', '再點一次上方的統計卡即可顯示全部檢查項。'); return; }
+  for (const it of items) {
     const [cls, lbl] = DIAG_PILL[it.status] || ['', it.status];
     const row = document.createElement('div'); row.className = 'li';
     row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(it.name)}</b><span class="pill ${cls}">${lbl}</span><span class="hint">${esc(it.summary)}</span></div>${it.detail ? `<div class="sub brk">${esc(it.detail)}</div>` : ''}</div>` +
@@ -1812,12 +1850,33 @@ function emptyState(title, text, link, label) {
 // ---- 概覽 ----
 async function loadOverview() {
   api('/Items/Counts').then(c => { S.counts = c; renderPipe(); }).catch(() => {});
+  api('/web/api/play-errors?limit=1').then(r => { S.playerr = r; renderPipe(); renderOvHealth(); }).catch(() => {});
+  api('/web/api/115/missed-sync').then(r => { S.missed = r; renderPipe(); }).catch(() => {});
+  api('/web/api/115/usage?days=1').then(r => { S.usage = r; renderOvHealth(); }).catch(() => {});
   const iv = cfg.p115.strm.interval, fi = cfg.p115.strm.full_interval;
   $('ovSched').innerHTML = `<span>自動增量：${iv ? '每 ' + iv + ' 分鐘' : '關閉'}</span><span>自動全量：${fi ? '每 ' + fi + ' 小時' : '關閉'}</span>`;
   // 各區塊各自載入、各自顯示，不等最慢的（115 帳號要問 115）
   const parts = [refreshScan(), pollSync(true), pollMP(),
     api('/p115/status').then(s => { S.p115 = s; S.p115err = null; renderAccount(); }).catch(e => { S.p115err = e.message; renderPipe(); })];
   for (const p of parts) p.then(renderPipe, renderPipe);
+}
+function renderOvHealth() {
+  const card = $('ovHealthCard'), box = $('ovHealthBody');
+  if (!card || !box) return;
+  const u = S.usage, pe = S.playerr?.counts?.total || 0;
+  if (!u && !pe) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  const t = u?.today || {};
+  const badges = [];
+  if (u?.yielding) badges.push('<span class="pill warn">有人播放・後台探測讓路中</span>');
+  else if (u?.active_playbacks) badges.push(`<span class="pill accent">活躍播放 ${u.active_playbacks}</span>`);
+  else if (u) badges.push(`<span class="pill ok">${u.yield_enabled ? '已開播放讓路' : '播放讓路已關閉'}</span>`);
+  if (pe) badges.push(`<a class="pill bad" href="#libraries/playerr">${pe} 筆播放失敗</a>`);
+  const miss = (S.missed?.items || []).filter(i => !i.ignored).length;
+  if (miss) badges.push(`<a class="pill warn" href="#115/sync">${miss} 個資料夾未設同步</a>`);
+  let h = badges.length ? `<div class="row wrap gap6">${badges.join('')}</div>` : '';
+  if (u) h += `<div class="chips">${chip(t.requests || 0, '今日 115 請求')}${chip(t.direct_links || 0, '今日取直鏈')}${chip(t.bytes_read ? fmtSize(t.bytes_read) : '0 B', '今日 Mi302 讀取量')}</div>`;
+  setHtml(box, h);
 }
 // 每一步：狀態（ok 好了、busy 正在跑、warn 要看一下、bad 壞了、todo 還沒做、off 選用沒開、wait 讀取中）、一句現況、要做的事
 function pipeNodes() {
@@ -1839,6 +1898,7 @@ function pipeNodes() {
     : !r.started ? node('sync', '同步', '#115/sync', 'todo', '還沒同步過', '去同步')
     : sy.held?.length ? node('sync', '同步', '#115/sync', 'warn', `有 ${sy.held.reduce((t, h) => t + h.count, 0)} 個 strm 等你確認要不要刪`, '查看')
     : r.errors.length ? node('sync', '同步', '#115/sync', 'bad', `上次${kind}同步有 ${r.errors.length} 個錯誤`, '查看')
+    : (S.missed?.items || []).filter(i => !i.ignored).length ? node('sync', '同步', '#115/sync', 'warn', `發現 ${(S.missed.items || []).filter(i => !i.ignored).length} 個 115 子資料夾未設同步`, '查看')
     : node('sync', '同步', '#115/sync', 'ok', `上次${kind}同步・${ago(r.finished)}${r.new_files ? `・新增 ${r.new_files}` : ''}`);
   const m = mp?.result;
   const scrape = !mp ? node('mp', '刮削', '#moviepilot/scrape', 'wait', '讀取中…')
@@ -1854,7 +1914,9 @@ function pipeNodes() {
     : !cn ? node('lib', '媒體庫', '#libraries', 'wait', '讀取中…')
     : node('lib', '媒體庫', '#libraries', 'ok', `電影 ${cn.MovieCount}・劇集 ${cn.SeriesCount}・單集 ${cn.EpisodeCount}`);
   const ready = !!p?.logged_in && acct.st !== 'bad' && r?.started && ['ok', 'busy', 'warn'].includes(lib.st);  // 115 限流只停背景同步，播放照常
-  const play = node('play', '播放器', '', ready ? 'ok' : 'off', ready ? '在 Infuse、VidHub 等新增 Emby 伺服器，帳號在「使用者」' : '前面幾步做好，就能在播放器裡看');
+  const pe = S.playerr?.counts?.total || 0;
+  const play = pe ? node('play', '播放器', '#libraries/playerr', 'warn', `有 ${pe} 筆播放失敗紀錄，點下方查看或重試`, '查看失敗')
+    : node('play', '播放器', '', ready ? 'ok' : 'off', ready ? '在 Infuse、VidHub 等新增 Emby 伺服器，帳號在「使用者」' : '前面幾步做好，就能在播放器裡看');
   play.play = true;
   return [acct, sync, scrape, lib, play];
 }
@@ -2132,6 +2194,7 @@ function scanNow() { scanReq({}, '全部媒體庫'); }
 async function pollIntro() {
   let s;
   try { s = await api('/web/api/intro/status'); } catch (e) { $('introStat').innerHTML = failHtml(e); return; }
+  S.intro = s;
   const ol = s.online || {};
   let h = `<div class="chips">${chip(s.seasons, '學到的季', true)}${chip(s.episodes, '有紀錄的集')}${chip(s.manual || 0, '手動設定的季')}${ol.enabled || ol.cached ? chip(ol.cached || 0, '線上快取') : ''}</div>`;
   if (ol.enabled) {
@@ -2148,14 +2211,18 @@ async function pollIntro() {
   setHtml($('introStat'), h);
   loadIntroSeasons();
 }
-async function clearIntro(includeOnline) {
-  const title = includeOnline ? '清掉學到的紀錄與線上快取？' : '清掉所有學到的片頭片尾？';
-  const text = includeOnline
-    ? '手動設定的不會清掉；學到的紀錄和已快取的線上片頭片尾都會清除，之後看劇時會重新學或重新補查。'
-    : '手動設定和線上快取不會清掉。之後看劇時會重新學。';
-  if (!await ask({title, text, ok: '清除', danger: true})) return;
+async function clearIntro() {
+  const hasOnline = !!(S.intro?.online?.cached || S.intro?.online?.enabled);
+  const ans = await ask({
+    title: '清掉學到的片頭片尾？',
+    text: '手動設定不會清掉；之後看劇時會重新學。',
+    check: hasOnline ? '同時清除線上片頭片尾快取' : '',
+    ok: '清除',
+    danger: true,
+  });
+  if (!ans) return;
   try {
-    const r = await api('/web/api/intro/clear', {method: 'POST', body: JSON.stringify({all: true, include_online: !!includeOnline})});
+    const r = await api('/web/api/intro/clear', {method: 'POST', body: JSON.stringify({all: true, include_online: !!ans.checked})});
     toast('已清除 ' + r.removed + ' 筆');
   } catch (e) { toast(e.message, 'bad'); }
   pollIntro();
@@ -2830,6 +2897,13 @@ async function loadHeldFolders(page) {
 const PE_REASON = {not_found: '檔案不存在／無效', throttled: '115 限流熔斷', auth: '115 登入失效', strm_invalid: 'strm 內容無效', other: '其他錯誤'};
 let pePage = 1, peSeq = 0;
 const PE_PAGE = 30;
+ACTS.peFilter = el => {
+  const mode = el.dataset.mode, rsn = el.dataset.reason || '';
+  if (mode === 'all') { $('peReason').value = ''; $('peShowIgn').checked = false; }
+  else if (mode === 'ignored') { $('peReason').value = ''; $('peShowIgn').checked = !$('peShowIgn').checked; }
+  else { $('peReason').value = $('peReason').value === rsn ? '' : rsn; $('peShowIgn').checked = false; }
+  loadPlayErrors(1);
+};
 async function loadPlayErrors(page) {
   pePage = Math.max(1, page || pePage);
   const seq = ++peSeq, box = $('peList'), reason = $('peReason').value, q = $('peQ').value.trim();
@@ -2839,11 +2913,13 @@ async function loadPlayErrors(page) {
   catch (e) { if (seq === peSeq) box.innerHTML = failHtml(e); return; }
   if (seq !== peSeq) return;
   const c = r.counts || {}, br = c.by_reason || {};
-  let ch = `<div class="chips">${chip(c.total || 0, '未忽略失敗', !c.total)}${Object.entries(PE_REASON).filter(([k]) => br[k]).map(([k, lbl]) => chip(br[k], lbl)).join('')}${c.ignored ? chip(c.ignored, '已忽略') : ''}</div>`;
+  let ch = `<div class="chips">${filterChip(c.total || 0, '未忽略失敗', 'peFilter', 'data-mode="all"', !reason && !showIgn)}` +
+    `${Object.entries(PE_REASON).filter(([k]) => br[k] || reason === k).map(([k, lbl]) => filterChip(br[k] || 0, lbl, 'peFilter', `data-mode="reason" data-reason="${k}"`, reason === k)).join('')}` +
+    `${c.ignored || showIgn ? filterChip(c.ignored || 0, '已忽略', 'peFilter', 'data-mode="ignored"', showIgn && !reason) : ''}</div>`;
   setHtml($('peCounts'), ch);
   const pages = Math.max(1, Math.ceil(r.total / PE_PAGE));
   if (pePage > pages) return loadPlayErrors(pages);
-  box.innerHTML = r.items.length ? '' : '<p class="hint">目前沒有符合條件的播放失敗紀錄。</p>';
+  box.innerHTML = r.items.length ? '' : emptyState(reason || q || showIgn ? '沒有符合條件的失敗紀錄' : '目前沒有播放失敗紀錄', reason || q ? '清除篩選條件即可查看全部紀錄。' : '影片在播放器取 115 直鏈失敗時會記在這裡，播通後自動清除。');
   for (const it of r.items) box.appendChild(playErrRow(it, group === 'series' && (it.episodes?.length || 0) > 1));
   pager(box, {page: pePage, pages, onPage: loadPlayErrors, total: r.total, unit: group === 'series' ? '組' : '筆'});
 }
@@ -2890,6 +2966,9 @@ async function clearPlayErrors() {
   } catch (e) { toast(e.message, 'bad'); }
 }
 async function loadMissed() {
+  const hasTasks = (S.sync?.tasks ?? cfg?.p115?.strm?.tasks ?? []).length > 0;
+  $('missedCard').hidden = !hasTasks;
+  if (!hasTasks || !await gate115($('missedCard'))) return;
   const showIgn = $('missedShowIgn')?.checked;
   let r;
   try { r = await api(`/web/api/115/missed-sync?show_ignored=${!!showIgn}`); }
@@ -2910,7 +2989,7 @@ function renderMissed(r) {
   if (r.error) h += `<p class="notice warn mt8">${esc(r.error)}</p>`;
   setHtml($('missedStat'), h);
   const box = $('missedList');
-  box.innerHTML = r.items.length ? '' : (r.checked_at ? '<p class="hint">目前沒有漏同步的資料夾。</p>' : '');
+  box.innerHTML = r.items.length ? '' : (r.checked_at ? emptyState('沒有漏同步的資料夾', '同步任務上層資料夾裡的子目錄都已涵蓋（或已忽略）。') : '');
   for (const it of r.items) {
     const row = document.createElement('div'); row.className = 'li';
     row.innerHTML = `<div class="main"><div class="row wrap gap6"><b class="brk">${esc(it.remote)}</b>${it.ignored ? '<span class="pill">已忽略</span>' : ''}</div><div class="sub">位於 ${esc(it.parent)}</div></div>` +
@@ -2965,7 +3044,7 @@ async function pollSync(first) {
   S.sync = s;
   if (first || !s.result.running) renderTasks(s.tasks);
   $('base').textContent = s.base_url;
-  $('syncCard').hidden = !s.tasks.length; $('ovSyncBtns').classList.toggle('hidden', !s.tasks.length);
+  $('syncCard').hidden = !s.tasks.length; $('missedCard').hidden = !s.tasks.length; $('ovSyncBtns').classList.toggle('hidden', !s.tasks.length);
   const rw = s.rewrite || {};
   $('rewriteStat').hidden = !(rw.running || rw.finished);
   setHtml($('rewriteStat'), rw.running
@@ -2978,7 +3057,7 @@ async function pollSync(first) {
   for (const el of document.querySelectorAll('.js-sync')) setHtml(el, html);
   renderPipe();
   const done = syncWatch && !s.result.running && s.result.started === syncWatch;
-  if (done) { syncWatch = 0; toast(s.result.errors.length ? '同步完成，有 ' + s.result.errors.length + ' 個錯誤' : '同步完成', s.result.errors.length ? 'bad' : ''); }
+  if (done) { syncWatch = 0; toast(s.result.errors.length ? '同步完成，有 ' + s.result.errors.length + ' 個錯誤' : '同步完成', s.result.errors.length ? 'bad' : ''); if (!$('missedCard').hidden) loadMissed(); }
   if (s.result.started !== syncWatch) syncWatch = 0;  // 已經換成別次同步
   if (s.result.running || rw.running) later('sync', () => pollSync(false));
 }
