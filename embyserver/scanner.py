@@ -564,6 +564,22 @@ class Scanner:
             self._after_delete()
             log.info("媒體庫「%s」已從設定移除，刪掉 %s 個項目", row["name"], n)
 
+    def remove_deleted(self, paths: List[str]) -> None:
+        """只拿掉已確認刪掉的影片和因此變空的季、劇。最後一支刪掉時根目錄會空，scan_paths 會當成沒掛載。"""
+        with self._lock:
+            parents = set()
+            with self.db.transaction() as c:
+                for path in paths:
+                    row = c.execute("SELECT season_id, series_id FROM items WHERE path=?", (path,)).fetchone()
+                    if row:
+                        parents.update(i for i in row if i)
+                        c.execute("DELETE FROM items WHERE path=?", (path,))
+                for column in ("season_id", "series_id"):
+                    c.executemany(f"DELETE FROM items WHERE id=? AND NOT EXISTS "
+                                  f"(SELECT 1 FROM items child WHERE child.{column}=items.id AND child.type='Episode') "
+                                  f"AND type=?", [(i, "Season" if column == "season_id" else "Series") for i in parents])
+            self._after_delete()
+
     def scan_paths(self, paths: Iterable[str]) -> None:
         """只重新掃描這些路徑所在的地方：一部電影、一部劇、一個分類資料夾。
 
@@ -829,8 +845,6 @@ class Scanner:
             "date_modified": _iso(st.st_mtime),
         }
         fields.update(nfo)
-        series_id = self._upsert(str(folder), fields)
-
         episodes: List[Tuple[Path, Optional[int]]] = []
         for dirpath, dirnames, filenames in os.walk(folder):
             dirnames.sort()
@@ -840,6 +854,9 @@ class Scanner:
                 if Path(f).suffix.lower() in VIDEO_EXTS:
                     episodes.append((d / f, dir_season))
 
+        if not episodes:  # 刪完只剩 tvshow.nfo 或海報，重新掃描也不要再建立空的劇
+            return
+        series_id = self._upsert(str(folder), fields)
         seasons: Dict[int, int] = {}
         latest = None
         for path, dir_season in episodes:

@@ -39,7 +39,7 @@ The token is looked for in this order:
 2. `Token="…"` inside the header `X-Emby-Authorization` (or `Authorization`), in the form `MediaBrowser Client="…", Device="…", DeviceId="…", Version="…", Token="…"`.
 3. The query parameter `api_key`, `X-Emby-Token`, `ApiKey` or `X-MediaBrowser-Token`.
 
-Tokens are issued by `POST /Users/AuthenticateByName`. When the same user logs in again from the same device (`DeviceId`), the old token is revoked. API keys (from `api_keys` in the config file, or created in the web admin page) act as an admin (the first admin by name) and are meant for programs such as MoviePilot; they cannot call `/web/api/…` or `/p115/…`.
+Tokens are issued by `POST /Users/AuthenticateByName`. When the same user logs in again from the same device (`DeviceId`), the old token is revoked. API keys (from `api_keys` in the config file, or created in the web admin page) act as an admin (the first admin by name) and are meant for programs such as MoviePilot; they cannot call `/web/api/…` or `/p115/…`. They also cannot delete media from a player.
 
 When the path names a user (`/Users/{id}/…`) or the request has a `UserId` parameter, watch history, resume points and favourites are read and written for that user. A regular user can only name themselves and gets 403 otherwise; admins and API keys can name another user and get 404 if that user does not exist. The id is case-insensitive, and the GUID form with dashes is accepted. Without one, the logged-in user is used.
 
@@ -78,6 +78,8 @@ Paths are written in Emby's usual casing but matched case-insensitively. Everyth
 | `POST /Library/Refresh` | Rescan everything; admin only |
 | `POST /Library/Media/Updated` | Scan only the paths in the notification; admin only |
 | `POST /Items/{id}/Refresh` | Rescan only the series or movie containing this item; admin only |
+| `GET /Items/{id}/DeleteInfo` | Verify the originals and return `Paths` for the videos to recycle on 115 |
+| `DELETE /Items/{id}`, `DELETE /Items?Ids=…` | Delete movies, episodes, seasons or series. Requires an administrator login and `server.allow_player_delete`. Also accepts `POST /Items/{id}/Delete` and `POST /Items/Delete?Ids=…` |
 | `GET /Users/{id}/Items`, `/Items` | Item queries, parameters below |
 | `GET /Users/{id}/Items/{itemId}`, `/Items/{id}` | Full details of one item, including `MediaSources`, `People` and `Chapters`; returns a person for a person id |
 | `GET /Users/{id}/Items/Latest` | Recently added (`Limit`, `ParentId`, `IncludeItemTypes`; episodes are grouped by series) |
@@ -216,6 +218,7 @@ Each module under `embyserver/`:
 | `people.py` | Cast and crew, Chinese names, Chinese genres |
 | `redirect.py` | Resolves the real URL behind a strm, path rules, redirect cache |
 | `reorganize.py` | Running reorganisations (sending previews to MoviePilot, cleaning up emptied folders, the incremental sync afterwards) and deletion; episode-format templates (fallback when MoviePilot cannot recommend one) |
+| `player_delete.py` | Player deletion, checks against the sync index and 115 originals, cleanup of emptied media folders |
 | `scanner.py` | Library scanning |
 | `share115.py` | Transferring 115 shares: reads shares, saves them into a temporary subfolder, waits for 115 to finish, then adds it to Organise 115 for MoviePilot |
 | `rapid115.py` | Rapid upload from Aliyun Drive to 115: 115's upload initialisation (encryption, second check), batch runs, adding the result to Organise 115 |

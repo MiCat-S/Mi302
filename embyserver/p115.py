@@ -390,6 +390,12 @@ class P115Service:
         log.info("115 建資料夾的回應裡沒有新資料夾的 id，改用路徑查：%s", path)
         return self.dir_id(path)
 
+    def folder_for_delete(self, path: str) -> Tuple[int, List[dict]]:
+        """核對原檔和清理空目錄都用執行刪除的 cookie，不能拿另一個開放平台帳號的清單。"""
+        self.breaker.check_cookie()
+        cid = self._cookie_dir_id(path)
+        return cid, self._cookie_list_dir(cid)
+
     def delete_files(self, file_ids: List[int]) -> None:
         """把 115 上的這些檔案送進回收站（可以在 115 還原）。要用掃碼或 cookie 登入。"""
         if not self.cookies:
@@ -397,7 +403,9 @@ class P115Service:
         self.breaker.check_cookie()
         data = {f"fid[{i}]": str(fid) for i, fid in enumerate(file_ids)}
         data["ignore_warn"] = "1"
-        self._webapi_post("/rb/delete", data)
+        result = self._webapi_post("/rb/delete", data)
+        if result.get("state") is None:  # _webapi_body 已經擋下失敗，送回收站還要 115 明說成功
+            raise P115Error("115 沒有確認移到回收站，請先檢查回收站再決定要不要重試")
 
     # ---------------- 回收站 ----------------
 

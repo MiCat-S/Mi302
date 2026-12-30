@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
+from .. import player_delete
 from ..auth import AuthContext, client_info, require_admin, require_user
 from ..dto import query_result, user_dto
 from ..ratelimit import TooManyAttempts
@@ -149,7 +150,7 @@ async def authenticate_by_name(request: Request):
     if not user:
         raise HTTPException(status_code=401, detail="Invalid username or password entered.")
     return {
-        "User": user_dto(user, st.server_id, st.config.server.allow_download),
+        "User": user_dto(user, st.server_id, st.config.server.allow_download, player_delete.allowed(st, user)),
         "SessionInfo": _session_info(request, user, info),
         "AccessToken": token,
         "ServerId": st.server_id,
@@ -179,7 +180,8 @@ def _session_info(request: Request, user: dict, info: dict) -> dict:
 @router.get("/users")
 def users_list(request: Request, ctx: AuthContext = Depends(require_admin)):
     st = state(request)
-    return [user_dto(u, st.server_id, st.config.server.allow_download) for u in st.auth.list_users()]
+    return [user_dto(u, st.server_id, st.config.server.allow_download, player_delete.allowed(st, u, ctx.via_api_key))
+            for u in st.auth.list_users()]
 
 
 @router.get("/users/query")
@@ -193,7 +195,7 @@ def users_query(request: Request, ctx: AuthContext = Depends(require_admin)):
 def user_get(user_id: str, request: Request, ctx: AuthContext = Depends(require_user)):
     st = state(request)
     user = as_user(request, ctx, user_id).user  # 只能看自己；管理員看得到別人
-    return user_dto(user, st.server_id, st.config.server.allow_download)
+    return user_dto(user, st.server_id, st.config.server.allow_download, player_delete.allowed(st, user, ctx.via_api_key))
 
 
 @router.post("/sessions/logout")

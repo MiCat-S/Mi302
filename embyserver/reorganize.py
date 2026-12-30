@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from .config import StrmTask
-from . import deletelog
+from . import deletelog, player_delete
 from .db import Database
 from .dupes import DELETE_BATCH
 from .filetypes import VIDEO_EXTS
@@ -201,6 +201,38 @@ class Reorganizer:
             raise ReorgError("115 正在同步，等同步完成再刪")
         if not self._lock.acquire(blocking=False):
             raise ReorgError("MoviePilot 正在整理，等它完成再刪")
+
+    def delete_from_player(self, items) -> None:
+        """從核對到刪除都不讓同步或整理改動對照表。115 沒確認前不動本機。"""
+        self._begin_delete()
+        try:
+            with self.strm_sync.linked_delete() as remove_local:
+                cookie, tasks = self.p115.cookies, self.strm_sync.tasks
+                config = self.scanner.config
+
+                def unchanged() -> bool:
+                    return (config.server.allow_player_delete is True and cookie == self.p115.cookies
+                            and tasks == self.strm_sync.tasks)
+
+                files, sources = player_delete.verified(self.strm_sync, items)
+                for start in range(0, len(files), DELETE_BATCH):
+                    if not unchanged():
+                        raise ReorgError(f"115 登入、同步任務或刪除設定已改變，已移到回收站 {start} 支，請重新確認")
+                    batch = files[start:start + DELETE_BATCH]
+                    ids = [f["file_id"] for f in batch]
+                    try:
+                        self.p115.delete_files(ids)
+                    except P115Error as exc:
+                        raise P115Error(f"115 已確認移到回收站 {start} 支，請先核對回收站再重試。{exc}") from exc
+                    deletelog.record(self.db, "player", batch)
+                    try:
+                        removed = remove_local(ids, prune_parent=False)  # 目錄另行核對，不能刪掉媒體庫的根目錄
+                    except OSError as exc:
+                        raise ReorgError(f"已移到 115 回收站 {start + len(ids)} 支，本機刪除未完成：{exc}") from exc
+                    self.scanner.remove_deleted(removed)
+                player_delete.cleanup(self.strm_sync, sources, config.libraries, remove_local, unchanged)
+        finally:
+            self._lock.release()
 
     def delete_episodes(self, series_id: int, file_ids: List[int], remove_folder: bool) -> dict:
         """把這部劇勾選的集送進 115 回收站，本機 strm、nfo 和媒體庫跟著拿掉。只能刪這部劇的集（任何一季都可以）。

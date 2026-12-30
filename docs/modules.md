@@ -202,7 +202,7 @@ ffprobe → MediaSourceInfo 的對照改寫自 xiao-vvv/emby-mediainfo 的 app/m
 
 ## embyserver/deletelog.py
 
-Mi302 送進 115 回收站的紀錄（資料表 deleted_log）。每一條刪除路徑都呼叫 record：重複檔案（dupes，同時照舊寫 dup_deleted）、
+Mi302 送進 115 回收站的紀錄（資料表 deleted_log）。每一條刪除路徑都呼叫 record：播放器（player）、重複檔案（dupes，同時照舊寫 dup_deleted）、
 空資料夾（empty）、瀏覽 115（browse，網頁帶目前資料夾的路徑時記完整路徑）、整理 115 網盤的刪除（organize：整部劇、幾集、
 電影或資料夾）、整理後清掉的舊資料夾（cleanup）。只是紀錄，不能從這裡還原；網頁「115 網盤 → 回收站」的「Mi302 刪掉的」
 照它列（GET /web/api/deleted），可以只看一種來源。最多留 KEEP 筆，每次寫入時刪掉更舊的。115 的檔案 id 回傳成字串
@@ -410,6 +410,17 @@ aliyundrive 驅動 OpenList 已經標成棄用，要 secp256k1 簽章，不用�
 - 停止：cancel 設 job.stopping，在兩支之間、列阿里雲盤的兩個資料夾之間看；做完手上這一支就停，秒傳好的加進整理但不交給
   MoviePilot。等的地方用 workers.stop.wait，程式要結束才提早醒來。
 - results 每一支記 path、size、state、message（最多 MAX_RESULTS 筆，數量照算）；網頁只列沒成功的前 200 筆。
+
+## embyserver/player_delete.py
+
+管理員從播放器刪除 115 原檔。server.allow_player_delete 預設關閉，API 金鑰不可用。查詢項目時，
+selections 依照同步任務的本機路徑和 p115_index 分批查 CanDelete，不連 115。劇和季展開為媒體庫裡的集，
+每支影片都必須有唯一對照。DeleteInfo 和實際刪除各自用 cookie 重新列原目錄，核對檔案 id、檔名和 strm 的 pickcode。
+
+Reorganizer.delete_from_player 在整理和同步的鎖內核對全部影片，再按 DELETE_BATCH 分批送出。每批都等 115 確認後才記錄來源 player、
+移除本機 strm 和同名中繼資料。Scanner.remove_deleted 只移除這批影片和因此變空的季、劇，
+避免刪掉最後一支時一般掃描把空目錄當成離線。清理影片目錄時再核對目錄 id 和內容，
+從季往上最多清到劇，遇到其他檔案、子目錄或無法核對就保留。
 
 ## embyserver/reorganize.py
 

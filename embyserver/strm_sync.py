@@ -16,6 +16,7 @@ import sqlite3
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Callable, Container, Dict, FrozenSet, Iterable, Iterator, List, Optional, Set, Tuple
@@ -235,7 +236,9 @@ def _sidecars(folder: Path, stem: str) -> List[Path]:
     if not folder.is_dir():
         return []
     files = [f for f in folder.iterdir() if f.is_file()]
-    longer = [f.stem for f in files if f.suffix.lower() == ".strm" and f.stem != stem and f.stem.startswith(stem)]
+    if any(f.stem == stem and f.suffix.lower() in VIDEO_EXTS for f in files):
+        return []  # 同名的實體影片還在用這些檔案
+    longer = [f.stem for f in files if f.suffix.lower() in LIBRARY_VIDEO_EXTS and f.stem != stem and f.stem.startswith(stem)]
     return [
         f for f in files
         if _is_metadata(f) and _belongs(f.name, stem) and not any(_belongs(f.name, o) for o in longer)
@@ -626,36 +629,50 @@ class StrmSync:
         資料夾只刪裡面的 strm 和中繼資料，其他檔案不動。不看「跟著刪」的設定，因為是使用者自己在 Mi302 刪的。
         正在同步時等同步做完。
         """
+        with self._lock:
+            return self._remove_local(file_ids)
+
+    @contextmanager
+    def linked_delete(self):
+        """播放器先核對同步紀錄和 115 原檔，再刪遠端和本機。中途不能開始同步或改寫 strm。"""
+        if not self._lock.acquire(blocking=False):
+            raise P115Busy("正在同步或改寫 strm，請稍後再刪除")
+        try:
+            yield self._remove_local
+        finally:
+            self._lock.release()
+
+    def _remove_local(self, file_ids: Iterable[int], *, prune_parent: bool = True) -> List[str]:
         ids = [int(i) for i in file_ids]
         removed: List[str] = []
-        with self._lock:
-            for task in self.tasks:
-                ctx = _Ctx(task, self.p115.db)
-                for fid in ids:
-                    old = ctx.index.get(fid)
-                    if not old:
-                        continue
-                    path = ctx.local / old[0]
-                    self._change_held(task, lambda p: None if p == old[0] or old[1] and _under(p, old[0]) else p)
-                    if old[1]:
-                        removed += _clear_tree(path)[1]
-                        ctx.index.delete_tree(old[0])
-                        continue
-                    if ctx.index.others_at(old[0], fid):
-                        ctx.index.delete(fid)  # strm 是另一支影片在用的，留著
-                        continue
-                    if path.suffix.lower() == ".strm":
-                        for f in _sidecars(path.parent, path.stem):
-                            f.unlink(missing_ok=True)
-                    path.unlink(missing_ok=True)
+        for task in self.tasks:
+            ctx = _Ctx(task, self.p115.db)
+            for fid in ids:
+                old = ctx.index.get(fid)
+                if not old:
+                    continue
+                path = ctx.local / old[0]
+                self._change_held(task, lambda p: None if p == old[0] or old[1] and _under(p, old[0]) else p)
+                if old[1]:
+                    removed += _clear_tree(path)[1]
                     ctx.index.delete_tree(old[0])
-                    removed.append(str(path))
+                    continue
+                if ctx.index.others_at(old[0], fid):
+                    ctx.index.delete(fid)  # strm 是另一支影片在用的，留著
+                    continue
+                if path.suffix.lower() == ".strm":
+                    for f in _sidecars(path.parent, path.stem):
+                        f.unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
+                ctx.index.delete(fid)
+                removed.append(str(path))
+                if prune_parent:
                     try:
                         path.parent.rmdir()  # 只有空資料夾才刪得掉
                     except OSError:
                         pass
-            if self._held_changed:
-                self._save_held()
+        if self._held_changed:
+            self._save_held()
         return removed
 
     def clear_local_dir(self, path: str) -> List[str]:

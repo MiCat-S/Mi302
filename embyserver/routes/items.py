@@ -11,8 +11,11 @@ from typing import Any, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
+from .. import player_delete
 from ..auth import AuthContext, now_iso, require_admin, require_user
-from ..dto import Prefetch, episode_fallback_image, item_dto, query_result, user_data_dto
+from ..dto import Prefetch, episode_fallback_image, item_dto, media_source_id, query_result, user_data_dto
+from ..p115 import P115Busy, P115Error, P115NotFound
+from ..reorganize import ReorgError
 from ..scanner import image_ext
 from ..textutil import title_match
 from .common import SHELF_LIMIT, as_user, paging, q, q_bool, q_int, q_list, set_user_data, state
@@ -50,11 +53,15 @@ def _dtos(request: Request, ctx: AuthContext, rows, full: bool = False) -> List[
     fields = {f.lower() for f in q_list(request, "Fields")}
     media = full or "mediasources" in fields or "chapters" in fields  # 章節要媒體資訊和片頭片尾紀錄
     prefetch.load_extras(st.db, rows, people=full or "people" in fields, media=media, intro=media and st.intro.enabled)
-    return [_dto(request, ctx, r, full, prefetch) for r in rows]
+    deletable = player_delete.selections(st.strm_sync, rows) if player_delete.allowed(st, ctx.user, ctx.via_api_key) else {}
+    return [_dto(request, ctx, r, full, prefetch, r["id"] in deletable) for r in rows]
 
 
-def _dto(request: Request, ctx: AuthContext, row, full: bool = False, prefetch: Optional[Prefetch] = None) -> dict:
+def _dto(request: Request, ctx: AuthContext, row, full: bool = False, prefetch: Optional[Prefetch] = None,
+         can_delete: Optional[bool] = None) -> dict:
     st = state(request)
+    if can_delete is None:
+        can_delete = player_delete.allowed(st, ctx.user, ctx.via_api_key) and bool(player_delete.selections(st.strm_sync, [row]))
     fields = {f.lower() for f in q_list(request, "Fields")}
     return item_dto(
         st.db,
@@ -69,6 +76,7 @@ def _dto(request: Request, ctx: AuthContext, row, full: bool = False, prefetch: 
         intro=st.intro,
         with_chapters="chapters" in fields,
         can_download=st.config.server.allow_download,
+        can_delete=can_delete,
         prefetch=prefetch,
     )
 
@@ -447,6 +455,49 @@ def _person_image(st, pid: str):
 @router.get("/items/{item_id}")
 def item_get(item_id: str, request: Request, ctx: AuthContext = Depends(require_user)):
     return user_item(q(request, "UserId") or "", item_id, request, ctx)
+
+
+def _player_delete(request: Request, ctx: AuthContext, ids: List[str], preview: bool = False):
+    st = state(request)
+    if not player_delete.allowed(st, ctx.user, ctx.via_api_key):
+        raise HTTPException(status_code=403, detail="請用管理員帳號登入、開啟播放器刪除並確認 115 掃碼登入有效")
+    if not ids or any(not i.isdecimal() or len(i) > 19 or int(i) > 2**63 - 1 for i in ids):
+        raise HTTPException(status_code=400, detail="請指定要刪除的媒體庫項目編號")
+    keys = list(dict.fromkeys(map(int, ids)))
+    items = Prefetch.select(st.db, "SELECT id, type, path FROM items WHERE id IN ({})", keys)
+    if len(items) != len(keys):
+        raise HTTPException(status_code=404, detail="找不到指定的媒體庫項目")
+    source_id = q(request, "MediaSourceId")
+    if source_id and (len(items) != 1 or items[0]["type"] not in ("Movie", "Episode")
+                      or source_id != media_source_id(items[0])):
+        raise HTTPException(status_code=409, detail="找不到指定的影片版本，請重新整理")
+    try:
+        if preview:
+            files, _ = player_delete.verified(st.strm_sync, items)
+            return {"Paths": ["115:" + f["path"] for f in files]}
+        st.reorganizer.delete_from_player(items)
+    except (ReorgError, player_delete.DeleteConflict, P115Busy, P115NotFound) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except P115Error as exc:
+        raise HTTPException(status_code=502, detail=f"115 聯動刪除失敗：{exc}") from exc
+    return Response(status_code=204)
+
+
+@router.get("/items/{item_id}/deleteinfo")
+def delete_info(item_id: str, request: Request, ctx: AuthContext = Depends(require_admin)):
+    return _player_delete(request, ctx, [item_id], preview=True)
+
+
+@router.delete("/items/{item_id}")
+@router.post("/items/{item_id}/delete")
+def delete_item(item_id: str, request: Request, ctx: AuthContext = Depends(require_admin)):
+    return _player_delete(request, ctx, [item_id])
+
+
+@router.delete("/items")
+@router.post("/items/delete")
+def delete_items(request: Request, ctx: AuthContext = Depends(require_admin)):
+    return _player_delete(request, ctx, q_list(request, "Ids"))
 
 
 @router.get("/items/{item_id}/ancestors")

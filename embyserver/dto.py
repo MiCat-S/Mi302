@@ -52,27 +52,27 @@ class Prefetch:
             by_type.setdefault(r["type"], []).append(r["id"])
         self._user_data: Dict[int, sqlite3.Row] = {}
         if user_id:
-            for r in self._select(db, "SELECT * FROM user_data WHERE user_id=? AND item_id IN ({})",
+            for r in self.select(db, "SELECT * FROM user_data WHERE user_id=? AND item_id IN ({})",
                                   [r["id"] for r in rows], (user_id,)):
                 self._user_data[r["item_id"]] = r
         related = {r["series_id"] for r in rows if r["type"] in ("Season", "Episode") and r["series_id"]}
         related |= {r["season_id"] for r in rows if r["type"] == "Episode" and r["season_id"]}
-        self._items = {r["id"]: r for r in self._select(db, "SELECT * FROM items WHERE id IN ({})", sorted(related))}
+        self._items = {r["id"]: r for r in self.select(db, "SELECT * FROM items WHERE id IN ({})", sorted(related))}
         # 子項數：劇、季數的是集；媒體庫和其他資料夾數直接放在底下的項目（和 _child_count 一樣）
         self._children: Dict[Tuple[str, int], int] = {}
         self._unplayed: Dict[Tuple[str, int], int] = {}
         for kind, col in (("Series", "series_id"), ("Season", "season_id")):
             ids = by_type.get(kind, [])
-            for r in self._select(db, f"SELECT {col} AS k, COUNT(*) AS c FROM items WHERE type='Episode' AND {col} IN ({{}}) "
+            for r in self.select(db, f"SELECT {col} AS k, COUNT(*) AS c FROM items WHERE type='Episode' AND {col} IN ({{}}) "
                                       f"GROUP BY {col}", ids):
                 self._children[(kind, r["k"])] = r["c"]
             if user_id:
-                for r in self._select(db, f"SELECT i.{col} AS k, COUNT(*) AS c FROM items i LEFT JOIN user_data u "
+                for r in self.select(db, f"SELECT i.{col} AS k, COUNT(*) AS c FROM items i LEFT JOIN user_data u "
                                           f"ON u.item_id=i.id AND u.user_id=? WHERE i.{col} IN ({{}}) AND i.type='Episode' "
                                           f"AND COALESCE(u.played,0)=0 GROUP BY i.{col}", ids, (user_id,)):
                     self._unplayed[(kind, r["k"])] = r["c"]
         others = [i for kind, ids in by_type.items() if kind in FOLDER_TYPES - {"Series", "Season"} for i in ids]
-        for r in self._select(db, "SELECT parent_id AS k, COUNT(*) AS c FROM items WHERE parent_id IN ({}) AND id<>parent_id "
+        for r in self.select(db, "SELECT parent_id AS k, COUNT(*) AS c FROM items WHERE parent_id IN ({}) AND id<>parent_id "
                                   "GROUP BY parent_id", others):
             self._children[("", r["k"])] = r["c"]
         # 要 People、MediaSources、Chapters 時才查（load_extras）；None = 沒查，照舊逐項查
@@ -88,13 +88,13 @@ class Prefetch:
             ids = {r["id"] for r in rows if r["type"] in ("Movie", "Series", "Season", "Episode")}
             ids |= {r["series_id"] for r in rows if r["type"] in ("Season", "Episode") and r["series_id"]}
             self.people = {}
-            for r in self._select(db, "SELECT p.*, n.zh FROM people p LEFT JOIN person_names n ON n.tmdbid=p.tmdbid "
+            for r in self.select(db, "SELECT p.*, n.zh FROM people p LEFT JOIN person_names n ON n.tmdbid=p.tmdbid "
                                       "WHERE p.item_id IN ({}) ORDER BY p.item_id, p.ord", sorted(ids)):
                 self.people.setdefault(r["item_id"], []).append(r)
         if media:
             paths = sorted({r["path"] for r in rows if r["type"] in VIDEO_TYPES})
             self.media_info = dict.fromkeys(paths)
-            for r in self._select(db, "SELECT path, data FROM media_info WHERE path IN ({})", paths):
+            for r in self.select(db, "SELECT path, data FROM media_info WHERE path IN ({})", paths):
                 try:
                     self.media_info[r["path"]] = json.loads(r["data"])
                 except ValueError:
@@ -102,10 +102,10 @@ class Prefetch:
         if intro:
             seasons = sorted({r["season_id"] for r in rows if r["type"] == "Episode" and r["season_id"]})
             obs: Dict[int, List[sqlite3.Row]] = {sid: [] for sid in seasons}
-            for r in self._select(db, "SELECT o.item_id, o.kind, o.start_ticks, o.end_ticks, i.runtime_ticks, i.season_id "
+            for r in self.select(db, "SELECT o.item_id, o.kind, o.start_ticks, o.end_ticks, i.runtime_ticks, i.season_id "
                                       "FROM intro_obs o JOIN items i ON i.id=o.item_id WHERE i.season_id IN ({})", seasons):
                 obs[r["season_id"]].append(r)
-            manual = {r["season_id"]: r for r in self._select(db, "SELECT * FROM intro_manual WHERE season_id IN ({})",
+            manual = {r["season_id"]: r for r in self.select(db, "SELECT * FROM intro_manual WHERE season_id IN ({})",
                                                                seasons)}
             self._intro = (obs, manual)
 
@@ -116,7 +116,7 @@ class Prefetch:
         return self._intro[0][item["season_id"]], self._intro[1].get(item["season_id"])
 
     @classmethod
-    def _select(cls, db: Database, sql: str, ids: List[int], before: Tuple = ()) -> List[sqlite3.Row]:
+    def select(cls, db: Database, sql: str, ids: List[int], before: Tuple = ()) -> List[sqlite3.Row]:
         out: List[sqlite3.Row] = []
         for i in range(0, len(ids), cls.CHUNK):
             chunk = ids[i:i + cls.CHUNK]
@@ -262,6 +262,7 @@ def item_dto(
     with_chapters: bool = False,
     can_download: bool = True,
     prefetch: Optional[Prefetch] = None,
+    can_delete: bool = False,
 ) -> Dict[str, Any]:
     """一個項目的 BaseItemDto。欄位照區塊組：基本資料 → 圖片 → 所屬的劇／季 → 資料夾 → 使用者資料 → 演職人員 → 媒體資訊。
 
@@ -269,7 +270,7 @@ def item_dto(
     """
     t = item["type"]
     get_item = prefetch.item if prefetch else db.get_item
-    dto = _common_fields(server_id, item, can_download)
+    dto = _common_fields(server_id, item, can_download, can_delete)
     tags = _image_fields(dto, item)
     if t in ("Season", "Episode") and item["series_id"]:
         _series_fields(get_item(item["series_id"]), dto, item, tags)
@@ -288,7 +289,7 @@ def item_dto(
     return {k: v for k, v in dto.items() if v is not None}
 
 
-def _common_fields(server_id: str, item: sqlite3.Row, can_download: bool) -> Dict[str, Any]:
+def _common_fields(server_id: str, item: sqlite3.Row, can_download: bool, can_delete: bool) -> Dict[str, Any]:
     """名稱、類型、父項目、有值的欄位、類型、外部 id、影片的路徑。"""
     t = item["type"]
     dto: Dict[str, Any] = {
@@ -301,7 +302,7 @@ def _common_fields(server_id: str, item: sqlite3.Row, can_download: bool) -> Dic
         "Type": t,
         "IsFolder": t in FOLDER_TYPES,
         "LocationType": "FileSystem",
-        "CanDelete": False,
+        "CanDelete": can_delete,
         "CanDownload": can_download and t in VIDEO_TYPES,
         "SupportsSync": False,
     }
@@ -412,7 +413,7 @@ def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: O
         dto["Chapters"] = chapters
 
 
-def user_dto(user: dict, server_id: str, can_download: bool = True) -> Dict[str, Any]:
+def user_dto(user: dict, server_id: str, can_download: bool = True, can_delete: bool = False) -> Dict[str, Any]:
     is_admin = bool(user["is_admin"])
     return {
         "Name": user["name"],
@@ -452,7 +453,7 @@ def user_dto(user: dict, server_id: str, can_download: bool = True) -> Dict[str,
             "EnableAudioPlaybackTranscoding": False,
             "EnableVideoPlaybackTranscoding": False,
             "EnablePlaybackRemuxing": False,
-            "EnableContentDeletion": False,
+            "EnableContentDeletion": can_delete,
             "EnableContentDownloading": can_download,
             "EnableSubtitleDownloading": False,
             "EnableSubtitleManagement": False,

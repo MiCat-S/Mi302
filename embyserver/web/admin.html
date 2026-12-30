@@ -1001,6 +1001,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-b stack">
           <label class="switch"><input type="checkbox" data-key="redirect.require_auth" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">播放網址要求登入<small>和官方 Emby 一樣，建議開著；關掉的話，知道項目編號的人不用登入就能拿到 115 直鏈。某個播放器播不了時再關</small></span></label>
           <label class="switch"><input type="checkbox" data-key="server.allow_download" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">允許播放器下載影片<small>要登入才能下載；關掉後播放器不顯示下載，直接打下載網址也會被拒絕</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="server.allow_player_delete" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">允許管理員從播放器刪除 115 原檔<small>預設關閉。在播放器刪除電影、單集、整季或整部劇時，115 上的原檔移到回收站（可以在 115 還原），本機的 strm、刮削資料和媒體庫裡的項目一起拿掉。開啟後，播放器裡沒出現刪除的話，重新登入一次。需要掃碼登入 115。</small></span></label>
         </div>
       </div>
       <div class="card" data-sub="webdav" role="tabpanel">
