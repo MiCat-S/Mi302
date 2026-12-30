@@ -461,7 +461,7 @@ class _Ctx:
         self.local = Path(task.local).expanduser()
         self.index = _TaskIndex(db, task_key(task))
         self.gone: Set[int] = set()  # 這批生活事件之後 115 上已經沒有的 id（本機可能還有）
-        self.leaving: Set[int] = set()  # 這批生活事件裡等一下要換位置的 id：現在佔的位置可以給別支
+        self.destinations: Dict[int, str] = {}  # 這批生活事件裡影片最後要在的位置
         # 刪除、搬走後可能空掉的資料夾；等這一輪事件全處理完再清，
         # 「先刪舊集再上傳新集」中間那一刻資料夾沒有影片，不能就把 nfo、海報清掉
         self.to_prune: Set[Path] = set()
@@ -1378,20 +1378,20 @@ class StrmSync:
             if old:
                 fate[old[0]] = here
         ctx.gone = self._gone_ids(ctx, gone, {e["file_id"] for e, _ in moved + files}, fate)
-        # 資料夾先搬，再列新出現的資料夾，最後才放一個一個的檔案
+        # 併資料夾前就要知道哪些同名檔案稍後會搬走，先把位置讓出來。
+        ctx.destinations = {ev["file_id"]: dest for ev, rel in files if (dest := self._strm_rel(rel, ev))}
+        # 資料夾先搬，再搬有事件的影片。新出現的資料夾裡可能有影片接手原名，最後才列，避免蓋掉還沒搬的。
         self._move_in_order(ctx, [(ev["file_id"], ctx.index.get(ev["file_id"])[0], rel) for ev, rel in moved if rel],
                             is_dir=True, merge=True)
+        infos = [(rel, {"id": ev["file_id"], "name": ev["name"], "pickcode": ev["pickcode"], "size": ev["size"],
+                        "mtime": ev["mtime"]}) for ev, rel in files]
+        self._follow_moved_files(ctx, infos)
         for ev, rel in moved + added:
             self.workers.check()
             try:
                 self._event_dir(ctx, ev, rel)
             except P115NotFound:
                 continue  # 之後又被刪掉或移走了
-        infos = [(rel, {"id": ev["file_id"], "name": ev["name"], "pickcode": ev["pickcode"], "size": ev["size"],
-                        "mtime": ev["mtime"]}) for ev, rel in files]
-        self._follow_moved_files(ctx, infos)
-        ctx.leaving = {info["id"] for rel, info in infos
-                       if (old := ctx.index.get(info["id"])) and old[0] != self._strm_rel(rel, info)}
         for ev, rel in moved + added + files:
             self._know_folder(ctx, ev["parent_id"], rel)
         for rel, info in infos:
@@ -1601,7 +1601,9 @@ class StrmSync:
         ctx.gone.discard(info["id"])
         users = ctx.index.others_at(target.as_posix(), info["id"]) if target.suffix == ".strm" else set()
         if users:
-            if users <= ctx.gone | ctx.leaving or target.as_posix() in self._held_paths(ctx.task) or self._points_to(ctx.local / target, info):
+            path = target.as_posix()
+            leaving = all(fid in ctx.gone or ctx.destinations.get(fid, path) != path for fid in users)
+            if leaving or path in self._held_paths(ctx.task) or self._points_to(ctx.local / target, info):
                 # 原本那支 115 上已經沒有了（刪掉重新上傳）、或也換了位置（兩支互換名字），位置讓給新的；
                 # 或 strm 本來就是這支的，舊版同步多記的拿掉
                 ctx.index.drop_others(target.as_posix(), info["id"])
@@ -1704,10 +1706,18 @@ class StrmSync:
                 shutil.move(str(child), str(target))
             elif child.suffix.lower() == ".strm" and not _same_file(child, target):
                 rel = target.relative_to(ctx.local).as_posix()
-                if self._replaceable(ctx, rel):
-                    self._change_held(ctx.task, lambda p: None if p == rel else p)
-                    self._move_over(child, target)
-                    self.result.changed.append(str(target))
+                users = ctx.index.others_at(rel, 0)
+                occupant = users.pop() if len(users) == 1 else None
+                if occupant and ctx.destinations.get(occupant, rel) != rel:
+                    # 這支還在，等一下才會依檔案事件搬走。先挪開，連同它的刮削資料和觀看紀錄一起。
+                    spare = self._spare_name(ctx, rel, is_dir=False)
+                    self._move_file(ctx, rel, spare)
+                    ctx.index.set(occupant, spare, False)
+                elif not self._replaceable(ctx, rel):
+                    continue
+                self._change_held(ctx.task, lambda p: None if p == rel else p)
+                self._move_over(child, target)
+                self.result.changed.append(str(target))
         try:
             src.rmdir()
         except OSError:

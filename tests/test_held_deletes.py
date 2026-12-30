@@ -422,6 +422,61 @@ def test_moving_another_folder_over_a_deleted_one(tmp_path: Path, mode):
     assert pickcode(10) in target.read_text() and target.with_suffix(".nfo").read_text() == "新版"
 
 
+def test_folder_takes_over_name_while_its_occupant_moves_out(tmp_path: Path):
+    """原本的 A/X 另有去處，刪掉 A 又把 B 改成 A。B/X 和原本的 A/X 都還在，不能把其中一支算成刪掉。"""
+    fake = Fake115()
+    fake.dirs.update({310: ("A", 101), 311: ("B", 101)})
+    for fid, cid in ((10, 310), (11, 311)):
+        fake.files.append({**fake.file(1), "fid": fid, "cid": cid, "n": "X.mkv", "pc": pickcode(fid), "te": T0 - 99999})
+    fake.event(LIFE_UPLOAD, 1)
+    sync = make(tmp_path, fake, delete_stale=True)
+    sync.run(FULL)
+    folder = tmp_path / "media" / "電影"
+    a, b = folder / "A" / "X.strm", folder / "B" / "X.strm"
+    for path in (a, b):
+        path.with_suffix(".nfo").write_text(path.parent.name)
+    first, second = item_at(sync, a), item_at(sync, b)
+    fake.file(10)["cid"] = 101
+    fake.event(LIFE_MOVE, 10)
+    fake.event(LIFE_DELETE, 310, is_dir=True)
+    del fake.dirs[310]
+    fake.dirs[311] = ("A", 101)
+    fake.event(LIFE_FOLDER_RENAME, 311, is_dir=True)
+    result = sync.run(INCREMENTAL)
+    assert not result.errors and not result.removed and ids(sync) == {1, 2, 10, 11}
+    for path, fid, item, origin in ((folder / "X.strm", 10, first, "A"), (a, 11, second, "B")):
+        assert pickcode(fid) in path.read_text() and path.with_suffix(".nfo").read_text() == origin
+        assert path_of(sync, item) == str(path)
+    assert not list(folder.rglob("*mi302-tmp*"))
+
+
+def test_folder_listing_does_not_overwrite_a_pending_move(tmp_path: Path):
+    """一支影片搬出，新列出的資料夾裡另一支接手它的名字。先搬完再列，不讓後者蓋掉前者的紀錄。"""
+    fake = Fake115()
+    fake.dirs[310] = ("A", 101)
+    for fid, name in ((10, "X.mkv"), (11, "Y.mkv")):
+        fake.files.append({**fake.file(1), "fid": fid, "cid": 310, "n": name, "pc": pickcode(fid), "te": T0 - 99999})
+    fake.event(LIFE_UPLOAD, 1)
+    sync = make(tmp_path, fake, delete_stale=True)
+    sync.run(FULL)
+    folder = tmp_path / "media" / "電影"
+    first = folder / "A" / "X.strm"
+    first.with_suffix(".nfo").write_text("第一支")
+    item = item_at(sync, first)
+    fake.dirs[311] = ("B", 101)
+    fake.dirs[310] = ("A", 311)
+    fake.event(LIFE_MOVE, 311, is_dir=True)
+    fake.event(LIFE_MOVE, 310, is_dir=True)
+    fake.file(10)["cid"] = 101
+    fake.event(LIFE_MOVE, 10)
+    fake.file(11)["n"] = "X.mkv"
+    fake.event(LIFE_RENAME, 11)
+    assert not sync.run(INCREMENTAL).errors
+    assert path_of(sync, item) == str(folder / "X.strm")
+    assert (folder / "X.nfo").read_text() == "第一支"
+    assert pickcode(11) in (folder / "B" / "A" / "X.strm").read_text()
+
+
 def test_folder_moved_under_its_former_name(tmp_path: Path):
     """Dark 改為第一季，再裝進新建的 Dark，不能把資料夾搬進自己裡面，也不能蓋掉既有的暫存目錄。"""
     fake = Fake115()
