@@ -1,4 +1,4 @@
-"""播放器聯動刪除：找出媒體庫項目對應的 115 影片，刪除前逐支核對。
+"""播放器與管理網頁聯動刪除：找出媒體庫項目對應的 115 影片，刪除前逐支核對。
 
 詳細說明見 docs/modules.md 的「embyserver/player_delete.py」。
 """
@@ -9,6 +9,7 @@ import logging
 import os
 import posixpath
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import deletelog
@@ -17,6 +18,7 @@ from .filetypes import METADATA_EXTS, VIDEO_EXTS
 from .p115 import P115Error
 from .scanner import read_strm
 from .strm_sync import OWN_STRM_RE, remote_root, task_key
+from .workers import Stopped
 
 log = logging.getLogger(__name__)
 
@@ -25,10 +27,38 @@ class DeleteConflict(Exception):
     """指定的項目不能整批刪除。"""
 
 
+@dataclass
+class DeleteJob:
+    running: bool = False
+    stopping: bool = False
+    stopped: bool = False
+    total: int = 0
+    checked: int = 0
+    deleted: int = 0
+    freed: int = 0  # 已確認移到回收站的影片位元組數
+    error: str = ""
+    finished: float | None = None
+
+    def check(self) -> None:
+        if self.stopping:
+            raise Stopped()
+
+
+def unavailable(sync) -> str:
+    """管理網頁的說明。播放器另外受開關和帳號權限限制。"""
+    if not sync.p115.cookie_usable:
+        return "尚未登入 115，請先掃碼登入"
+    if sync.p115.breaker.throttled:
+        return sync.p115.breaker.message()
+    if not sync.tasks:
+        return "請先設定 115 同步任務"
+    return ""
+
+
 def allowed(st, user: dict, via_api_key: bool = False) -> bool:
     """API 金鑰在其他 Emby API 代表管理員，但不能用來刪 115 原檔。"""
     return bool(st.config.server.allow_player_delete is True and user["is_admin"] and not via_api_key
-                and st.strm_sync.tasks and st.p115.cookies and not st.p115.breaker.cookie_blocked)
+                and not unavailable(st.strm_sync))
 
 
 def selections(sync, items) -> dict:
@@ -72,7 +102,7 @@ def _matches(path: Path, entry: dict) -> bool:
                 and path.stem == name.stem and link[2] == name.suffix.lower())
 
 
-def verified(sync, items) -> tuple[list, dict]:
+def verified(sync, items, job: DeleteJob | None = None) -> tuple[list, dict]:
     """整批核對完才送出。以同步任務的原路徑重查 115，不追著已搬走的檔案 id 刪。"""
     selected = selections(sync, items)
     if len(selected) != len(items):
@@ -82,6 +112,8 @@ def verified(sync, items) -> tuple[list, dict]:
     folders = {}
     files = []
     for fid, row in sources.items():
+        if job:
+            job.check()
         task = tasks[row["task"]]
         parent = posixpath.dirname(posixpath.join(remote_root(task), row["rel"]))
         if parent not in folders:
@@ -92,6 +124,8 @@ def verified(sync, items) -> tuple[list, dict]:
         if not entry or not _matches(local, entry):
             raise DeleteConflict(f"「{local.name}」和 115 原檔對不上，整批未刪除，請先同步")
         files.append({"file_id": fid, "path": posixpath.join(parent, entry["name"]), "size": entry["size"]})
+        if job:
+            job.checked += 1
     return files, sources
 
 
@@ -117,7 +151,7 @@ def _cleanup_folders(sync, sources: dict, libraries) -> dict:
     return folders
 
 
-def cleanup(sync, sources: dict, libraries, remove_local, unchanged) -> None:
+def cleanup(sync, sources: dict, libraries, remove_local, unchanged, source: str) -> None:
     """只清確定已空或只剩刮削資料的目錄。失敗時影片已經刪好，保留目錄並留下原因。"""
     if not unchanged():
         return
@@ -139,7 +173,7 @@ def cleanup(sync, sources: dict, libraries, remove_local, unchanged) -> None:
             if not unchanged():
                 return  # 列目錄時換了登入或同步設定，不拿新帳號刪舊目錄
             sync.p115.delete_files([cid])
-            deletelog.record(sync.p115.db, "player", [{"file_id": cid, "path": remote, "is_dir": True}])
+            deletelog.record(sync.p115.db, source, [{"file_id": cid, "path": remote, "is_dir": True}])
             remove_local([cid])
         except (P115Error, OSError) as exc:
-            log.warning("播放器已刪除影片，清理「%s」未完成：%s", remote, exc)
+            log.warning("已刪除影片，清理「%s」未完成：%s", remote, exc)

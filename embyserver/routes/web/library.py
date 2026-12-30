@@ -1,0 +1,120 @@
+"""管理網頁的媒體庫清單、整批預覽和聯動刪除。
+
+詳細說明見 docs/modules.md 的「embyserver/routes/web/library.py」。
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from ... import player_delete
+from ...auth import require_admin
+from ...p115 import P115Busy, P115Error
+from ...reorganize import ReorgError
+from ...textutil import title_match
+from ..common import delete_targets, q, q_int, state
+from .common import json_body
+
+router = APIRouter(prefix="/web/api/library", dependencies=[Depends(require_admin)])
+
+
+def _choices(sync, rows) -> dict:
+    """清單只查本機。整部劇不能刪時仍能勾選其中有對照的集。"""
+    unavailable = player_delete.unavailable(sync)
+    valid = {} if unavailable else player_delete.selections(sync, rows)
+    choices = {}
+    for row in rows:
+        reason = unavailable
+        if not reason and row["id"] not in valid:
+            reason = ("含有無法對應到 115 原檔的集，請展開挑選" if row["type"] in ("Series", "Season")
+                      else "沒有唯一的 115 同步紀錄，只能刪除由 Mi302 同步的影片")
+        choices[row["id"]] = {"id": str(row["id"]), "name": row["name"], "deletable": not reason, "reason": reason}
+    return choices
+
+
+@router.get("/items")
+def library_items(request: Request):
+    st = state(request)
+    where = ["i.type IN ('Movie','Series')"]
+    params = []
+    kind = q(request, "type")
+    if kind:
+        where.append("i.type=?")
+        params.append(kind.capitalize())
+    if library := q(request, "library"):
+        where.append("i.library_id=?")
+        params.append(library)
+    if term := q(request, "q"):
+        match, values = title_match(term, "i.name", "i.original_title", "i.search_text")
+        where.append(match)
+        params += values
+    condition = " AND ".join(where)
+    total = st.db.scalar(f"SELECT COUNT(*) FROM items i WHERE {condition}", params)
+    limit = min(max(q_int(request, "limit", 50), 1), 200)
+    offset = max(q_int(request, "offset", 0), 0)
+    rows = st.db.query(
+        "SELECT i.id, i.type, i.name, i.year, l.name AS library, "
+        "(SELECT COUNT(*) FROM items e WHERE e.series_id=i.id AND e.type='Episode') AS episodes "
+        f"FROM items i JOIN items l ON l.id=i.library_id WHERE {condition} ORDER BY i.sort_name,i.id LIMIT ? OFFSET ?",
+        [*params, limit, offset])
+    choices = _choices(st.strm_sync, rows)
+    libraries = st.db.query("SELECT id,name FROM items WHERE type='CollectionFolder' ORDER BY id")
+    return {"total": total, "items": [{**dict(r), **choices[r["id"]]} for r in rows],
+            "libraries": [{"id": str(r["id"]), "name": r["name"]} for r in libraries]}
+
+
+@router.get("/items/{series_id}")
+def series_items(series_id: str, request: Request):
+    st = state(request)
+    series = st.db.get_item(series_id)
+    if not series or series["type"] != "Series":
+        raise HTTPException(status_code=404, detail="找不到這部劇，請重新整理")
+    rows = st.db.query("SELECT id,type,name,index_number,season_id FROM items WHERE series_id=? "
+                       "AND type IN ('Season','Episode') ORDER BY index_number,id", (series["id"],))
+    choices = _choices(st.strm_sync, rows)
+    seasons = {}
+    for row in rows:
+        entry = choices[row["id"]]
+        entry["index"] = row["index_number"]
+        if row["type"] == "Season":
+            seasons[row["id"]] = {**entry, "episodes": []}
+    for row in rows:
+        if row["type"] == "Episode":
+            seasons[row["season_id"]]["episodes"].append(choices[row["id"]])
+    return {"seasons": list(seasons.values())}
+
+
+@router.post("/delete/preview")
+def preview(request: Request, body: dict = Depends(json_body)):
+    st = state(request)
+    if reason := player_delete.unavailable(st.strm_sync):
+        raise HTTPException(status_code=409, detail=reason)
+    try:
+        return st.reorganizer.preview_delete(delete_targets(st.db, body.get("ids")))
+    except (ReorgError, player_delete.DeleteConflict, P115Busy) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except P115Error as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post("/delete")
+def confirm(request: Request, body: dict = Depends(json_body)):
+    st = state(request)
+    try:
+        st.reorganizer.start_delete(body.get("preview"))
+    except ReorgError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return delete_status(request)
+
+
+@router.get("/delete")
+def delete_status(request: Request):
+    return asdict(state(request).reorganizer.delete_job)
+
+
+@router.post("/delete/stop")
+def stop_delete(request: Request):
+    state(request).reorganizer.stop_delete()
+    return delete_status(request)

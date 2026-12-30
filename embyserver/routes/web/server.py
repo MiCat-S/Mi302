@@ -18,7 +18,7 @@ def _busy(request: Request) -> list:
     # 全部整理每個資料夾用自己的工作紀錄，不經過 reorganizer.job，要另外看 organizer.batch
     jobs = [
         ("115 同步", st.strm_sync.result.running), ("strm 改寫", st.strm_sync.rewrite_result.running),
-        ("媒體庫掃描", st.scanner.scanning),
+        ("媒體庫掃描", st.scanner.scanning), ("媒體庫刪除", st.reorganizer.delete_job.running),
         ("MoviePilot 刮削", st.moviepilot.result.running), ("補全缺集", st.moviepilot.fill_result.running),
         ("取消訂閱", st.moviepilot.unsubscribe_result.running),
         ("MoviePilot 整理", st.reorganizer.job.running), ("全部整理", st.organizer.batch.running),

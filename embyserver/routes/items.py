@@ -18,7 +18,7 @@ from ..p115 import P115Busy, P115Error, P115NotFound
 from ..reorganize import ReorgError
 from ..scanner import image_ext
 from ..textutil import title_match
-from .common import SHELF_LIMIT, as_user, paging, q, q_bool, q_int, q_list, set_user_data, state
+from .common import SHELF_LIMIT, as_user, delete_targets, paging, q, q_bool, q_int, q_list, set_user_data, state
 
 log = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 30 * 1024 * 1024
@@ -461,12 +461,7 @@ def _player_delete(request: Request, ctx: AuthContext, ids: List[str], preview: 
     st = state(request)
     if not player_delete.allowed(st, ctx.user, ctx.via_api_key):
         raise HTTPException(status_code=403, detail="請用管理員帳號登入、開啟播放器刪除並確認 115 掃碼登入有效")
-    if not ids or any(not i.isdecimal() or len(i) > 19 or int(i) > 2**63 - 1 for i in ids):
-        raise HTTPException(status_code=400, detail="請指定要刪除的媒體庫項目編號")
-    keys = list(dict.fromkeys(map(int, ids)))
-    items = Prefetch.select(st.db, "SELECT id, type, path FROM items WHERE id IN ({})", keys)
-    if len(items) != len(keys):
-        raise HTTPException(status_code=404, detail="找不到指定的媒體庫項目")
+    items = delete_targets(st.db, ids)
     source_id = q(request, "MediaSourceId")
     if source_id and (len(items) != 1 or items[0]["type"] not in ("Movie", "Episode")
                       or source_id != media_source_id(items[0])):

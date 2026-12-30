@@ -8,7 +8,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from ..auth import AuthContext, lower_query
-from ..dto import user_data_dto
+from ..dto import Prefetch, user_data_dto
 
 MAX_SAFE_INT = 2 ** 53 - 1  # JavaScript 的 Number 能精確表示的最大整數
 
@@ -112,3 +112,17 @@ def set_user_data(request: Request, ctx: AuthContext, item_id: str, **fields) ->
             (*fields.values(), ctx.user_id, row["id"]),
         )
     return user_data_dto(st.db, ctx.user_id, row)
+
+
+def delete_targets(db, ids) -> list:
+    """播放器和管理網頁刪除前都要查到每一個指定項目。"""
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(status_code=400, detail="請指定要刪除的媒體庫項目編號")
+    ids = [str(i) for i in ids]
+    if any(not i.isdecimal() or len(i) > 19 or int(i) > 2**63 - 1 for i in ids):
+        raise HTTPException(status_code=400, detail="媒體庫項目編號格式不對")
+    keys = list(dict.fromkeys(map(int, ids)))
+    items = Prefetch.select(db, "SELECT id, type, path FROM items WHERE id IN ({})", keys)
+    if len(items) != len(keys):
+        raise HTTPException(status_code=404, detail="找不到指定的媒體庫項目")
+    return items

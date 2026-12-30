@@ -10,6 +10,7 @@ import posixpath
 import re
 import threading
 import time
+import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -23,7 +24,7 @@ from .moviepilot import MoviePilot, MoviePilotError
 from .p115 import P115Error
 from .scanner import episode_match, parse_nfo
 from .strm_sync import INCREMENTAL, remote_root, task_key
-from .workers import Workers
+from .workers import Stopped, Workers
 
 log = logging.getLogger(__name__)
 
@@ -136,6 +137,8 @@ class Reorganizer:
         self.workers = Workers(busy=self._lock)
         self._stop = self.workers.stop
         self._previews: dict = {}
+        self._delete_preview = None
+        self.delete_job = player_delete.DeleteJob()
 
     @property
     def p115(self):
@@ -143,6 +146,7 @@ class Reorganizer:
 
     def stop(self) -> None:
         self._stop.set()
+        self.stop_delete()
 
     def ready(self) -> dict:
         """缺什麼就不能整理：MoviePilot 的連線設定（V3 用 API 令牌就夠）、115 登入。"""
@@ -200,39 +204,96 @@ class Reorganizer:
         if self.strm_sync.result.running:
             raise ReorgError("115 正在同步，等同步完成再刪")
         if not self._lock.acquire(blocking=False):
-            raise ReorgError("MoviePilot 正在整理，等它完成再刪")
+            raise ReorgError("正在整理或刪除，請等完成再試")
 
-    def delete_from_player(self, items) -> None:
-        """從核對到刪除都不讓同步或整理改動對照表。115 沒確認前不動本機。"""
+    def preview_delete(self, items) -> dict:
+        """管理網頁一次只保留最後一份預覽，執行時要再核對一次。"""
         self._begin_delete()
         try:
-            with self.strm_sync.linked_delete() as remove_local:
-                cookie, tasks = self.p115.cookies, self.strm_sync.tasks
-                config = self.scanner.config
-
-                def unchanged() -> bool:
-                    return (config.server.allow_player_delete is True and cookie == self.p115.cookies
-                            and tasks == self.strm_sync.tasks)
-
-                files, sources = player_delete.verified(self.strm_sync, items)
-                for start in range(0, len(files), DELETE_BATCH):
-                    if not unchanged():
-                        raise ReorgError(f"115 登入、同步任務或刪除設定已改變，已移到回收站 {start} 支，請重新確認")
-                    batch = files[start:start + DELETE_BATCH]
-                    ids = [f["file_id"] for f in batch]
-                    try:
-                        self.p115.delete_files(ids)
-                    except P115Error as exc:
-                        raise P115Error(f"115 已確認移到回收站 {start} 支，請先核對回收站再重試。{exc}") from exc
-                    deletelog.record(self.db, "player", batch)
-                    try:
-                        removed = remove_local(ids, prune_parent=False)  # 目錄另行核對，不能刪掉媒體庫的根目錄
-                    except OSError as exc:
-                        raise ReorgError(f"已移到 115 回收站 {start + len(ids)} 支，本機刪除未完成：{exc}") from exc
-                    self.scanner.remove_deleted(removed)
-                player_delete.cleanup(self.strm_sync, sources, config.libraries, remove_local, unchanged)
+            with self.strm_sync.linked_delete():
+                files, _ = player_delete.verified(self.strm_sync, items)
+                token = uuid.uuid4().hex
+                self._delete_preview = (token, items, files)
+                return {"preview": token, "count": len(files), "size": sum(f["size"] for f in files),
+                        "paths": [f["path"] for f in files]}
         finally:
             self._lock.release()
+
+    def start_delete(self, token: str) -> None:
+        self._begin_delete()
+        if not self._delete_preview or token != self._delete_preview[0]:
+            self._lock.release()
+            raise ReorgError("清單已經變了，請重新預覽")
+        _, items, files = self._delete_preview
+        self._delete_preview = None
+        self.delete_job = player_delete.DeleteJob(running=True, total=len(files))
+        self.workers.start(self._run_delete, items, files)
+
+    def stop_delete(self) -> None:
+        if self.delete_job.running:
+            self.delete_job.stopping = True
+
+    def _run_delete(self, items, files) -> None:
+        job = self.delete_job
+        try:
+            if reason := player_delete.unavailable(self.strm_sync):
+                raise ReorgError(reason)
+            self._delete_verified(items, files, job)
+        except Stopped:
+            job.stopped = True
+        except (ReorgError, player_delete.DeleteConflict, P115Error) as exc:
+            job.error = str(exc)
+        except Exception as exc:
+            log.exception("媒體庫刪除失敗")
+            job.error = f"已移到回收站 {job.deleted} 支，刪除未完成：{exc}"
+        finally:
+            job.finished = time.time()
+            job.stopping = job.running = False
+            self._lock.release()
+
+    def delete_from_player(self, items) -> None:
+        self._begin_delete()
+        try:
+            self._delete_verified(items)
+        finally:
+            self._lock.release()
+
+    def _delete_verified(self, items, preview=None, job=None) -> None:
+        """網頁、播放器共用。拿著整理和同步的鎖核對全部影片，每批 115 確認後才移除本機項目。"""
+        with self.strm_sync.linked_delete() as remove_local:
+            cookie, tasks = self.p115.cookies, self.strm_sync.tasks
+            config = self.scanner.config
+            source = "library" if job else "player"
+
+            def unchanged() -> bool:
+                if job:
+                    job.check()
+                elif config.server.allow_player_delete is not True:
+                    return False
+                return cookie == self.p115.cookies and tasks == self.strm_sync.tasks
+
+            files, sources = player_delete.verified(self.strm_sync, items, job)
+            if preview is not None and files != preview:
+                raise ReorgError("影片和預覽清單不同，全部都沒刪，請重新預覽")
+            for start in range(0, len(files), DELETE_BATCH):
+                if not unchanged():
+                    raise ReorgError(f"115 登入、同步任務或刪除設定已改變，已移到回收站 {start} 支，請重新確認")
+                batch = files[start:start + DELETE_BATCH]
+                ids = [f["file_id"] for f in batch]
+                try:
+                    self.p115.delete_files(ids)
+                except P115Error as exc:
+                    raise P115Error(f"115 已確認移到回收站 {start} 支，請先核對回收站再重試。{exc}") from exc
+                if job:
+                    job.deleted += len(batch)
+                    job.freed += sum(f["size"] for f in batch)
+                deletelog.record(self.db, source, batch)
+                try:
+                    removed = remove_local(ids, prune_parent=False)  # 目錄另行核對，不能刪掉媒體庫的根目錄
+                except OSError as exc:
+                    raise ReorgError(f"已移到 115 回收站 {start + len(ids)} 支，本機刪除未完成：{exc}") from exc
+                self.scanner.remove_deleted(removed)
+            player_delete.cleanup(self.strm_sync, sources, config.libraries, remove_local, unchanged, source)
 
     def delete_episodes(self, series_id: int, file_ids: List[int], remove_folder: bool) -> dict:
         """把這部劇勾選的集送進 115 回收站，本機 strm、nfo 和媒體庫跟著拿掉。只能刪這部劇的集（任何一季都可以）。

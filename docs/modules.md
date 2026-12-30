@@ -413,11 +413,11 @@ aliyundrive 驅動 OpenList 已經標成棄用，要 secp256k1 簽章，不用�
 
 ## embyserver/player_delete.py
 
-管理員從播放器刪除 115 原檔。server.allow_player_delete 預設關閉，API 金鑰不可用。查詢項目時，
+管理員從播放器或管理網頁刪除 115 原檔。server.allow_player_delete 預設關閉，只管播放器。兩者都不能用 API 金鑰。查詢項目時，
 selections 依照同步任務的本機路徑和 p115_index 分批查 CanDelete，不連 115。劇和季展開為媒體庫裡的集，
 每支影片都必須有唯一對照。DeleteInfo 和實際刪除各自用 cookie 重新列原目錄，核對檔案 id、檔名和 strm 的 pickcode。
 
-Reorganizer.delete_from_player 在整理和同步的鎖內核對全部影片，再按 DELETE_BATCH 分批送出。每批都等 115 確認後才記錄來源 player、
+Reorganizer._delete_verified 在整理和同步的鎖內核對全部影片，再按 DELETE_BATCH 分批送出。每批都等 115 確認後才記錄來源 player 或 library、
 移除本機 strm 和同名中繼資料。Scanner.remove_deleted 只移除這批影片和因此變空的季、劇，
 避免刪掉最後一支時一般掃描把空目錄當成離線。清理影片目錄時再核對目錄 id 和內容，
 從季往上最多清到劇，遇到其他檔案、子目錄或無法核對就保留。
@@ -582,8 +582,17 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 
 - setup：網頁本身、首次設定、設定、使用者、選資料夾、API 金鑰、日誌、備份、中文化
 - scan：媒體庫掃描、批量新增媒體庫的建議
+- library：依片名、媒體庫和類別查詢，預覽和刪除 115 影片
 - intro：片頭片尾
 - moviepilot：刮削、補全缺集
 - organize：整理 115 網盤（整理、集號不對的劇、刪除）
 - p115：瀏覽 115、回收站、重複檔案、媒體資訊
 - server：版本、檢查更新、更新、重新啟動
+
+## embyserver/routes/web/library.py
+
+管理網頁的媒體庫清單和刪除。GET /web/api/library/items 分頁查電影和劇，/items/{series_id} 列出各季和集。
+清單只查本機，整部劇不能刪時仍可逐集挑選。POST /delete/preview 到 115 核對選取的影片，回傳路徑、大小和預覽代碼。
+Reorganizer 只在記憶體保留最後一份成功的預覽，重啟會失效。POST /delete 用一次性的代碼啟動背景工作，
+再核對整批檔案的 id、路徑和大小。與預覽不同就不刪。GET /delete 查進度，POST /delete/stop 要求停止，
+已送給 115 的一批等回覆後才停，回報的影片數量和大小只計算 115 確認已移到回收站的部分。
