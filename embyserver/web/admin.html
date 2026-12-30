@@ -5,298 +5,318 @@
 <link rel="manifest" href="/web/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mi302">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f62d4'/%3E%3Cpath d='M12 9.5l10.5 6.5L12 22.5z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Cpath d='M12.5 9.5l10 6.5-10 6.5z' fill='white'/%3E%3C/svg%3E">
 <style>
-/* 照 Apple 的系統設定來：系統字（Mac、iPhone 上是 SF Pro ＋ 蘋方），灰底白框、髮絲線分組、一種藍；
-   文字和線都用半透明，疊在任何底色上都對；深色模式照 iOS 的分組底色 */
+/* 極簡黑白秩序風（Vercel / Stripe 路線）：高對比單色墨階、1px 髮絲線分隔、克制等寬數字，彩色僅留給極小狀態點與告警 */
 :root{
-  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","PingFang SC","Hiragino Sans","Segoe UI Variable Text","Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC","Source Han Sans TC","Noto Sans CJK SC","Source Han Sans SC","WenQuanYi Micro Hei",sans-serif;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Cascadia Mono",monospace;
-  --bg:#f5f5f7;--panel:#fff;--panel2:#f5f5f7;--line:rgba(60,60,67,.16);--line-strong:rgba(60,60,67,.3);--fg:#1d1d1f;--muted:#636366;
-  /* 字和底的對比都要到 4.5（淡底上的標籤、頁面灰底上的連結也算）：連結、藍字用 accent，白字的藍底按鈕用 accent-fill，白字的紅底用 danger-fill */
-  --accent:#0066cc;--accent-fill:#0071e3;--accent-fg:#fff;--accent-soft:rgba(0,102,204,.1);--ring:rgba(0,113,227,.28);
-  --danger-fill:#d70015;
-  --ok:#1a7f37;--ok-soft:rgba(52,199,89,.14);--warn:#a65b00;--warn-soft:rgba(255,149,0,.14);--danger:#d70015;--danger-soft:rgba(255,59,48,.12);
-  --switch-on:#34c759;--seg:rgba(120,120,128,.14);--seg-on:#fff;--glass:rgba(255,255,255,.72);
-  --shadow:0 0 0 .5px rgba(0,0,0,.02);--r:14px;--r-sm:9px;
-  /* 間距照 4 的倍數：同一組內 12、卡片和格子之間 16、卡片裡分段 24；說明文字一行最多約 45 個中文字 */
-  --gap:16px;--pad:20px;--stack:12px;--sect:24px;--measure:640px;
-  /* 字級（rem，瀏覽器調大預設字級時跟著放大；以下是預設 16px 時）：12 附註、13 說明、14 控制項、15 內文、17 卡片標題、24 統計數字、28 頁面標題
-     字重：700 頁面標題和數字、600 標題和強調、500 名稱（欄位、開關、清單項目、按鈕）、400 內文和說明 */
-  --fs-xs:.75rem;--fs-sm:.8125rem;--fs-md:.875rem;--fs-base:.9375rem;--fs-lg:1.0625rem;--fs-xl:1.5rem;--fs-2xl:1.75rem;
-  color-scheme:light dark;accent-color:var(--accent);  /* 瀏覽器畫的下拉選單、捲軸、核取方塊跟著深淺色和主色 */
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang TC","PingFang SC","Hiragino Sans","Segoe UI Variable Text","Segoe UI","Microsoft JhengHei UI","Noto Sans CJK TC","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,"SF Mono","Geist Mono",Menlo,Consolas,"Cascadia Mono",monospace;
+  --bg:#fafafa;--panel:#fff;--panel2:#f4f4f5;--side:#fff;
+  --line:#e4e4e7;--line-strong:#d4d4d8;--fg:#09090b;--muted:#66666e;
+  --accent:#09090b;--accent-fill:#18181b;--accent-fg:#fafafa;--accent-soft:#f4f4f5;--ring:rgba(24,24,27,.16);
+  --danger-fill:#dc2626;
+  --ok:#15803d;--ok-dot:#16a34a;--ok-soft:#f0fdf4;--ok-line:#bbf7d0;
+  --warn:#a16207;--warn-dot:#d97706;--warn-soft:#fefce8;--warn-line:#fde68a;
+  --danger:#b91c1c;--danger-dot:#dc2626;--danger-soft:#fef2f2;--danger-line:#fecaca;
+  --switch-off:#d4d4d8;--switch-on:#18181b;--switch-knob:#fff;
+  --seg:#f4f4f5;--seg-on:#fff;--glass:rgba(255,255,255,.94);
+  --shadow:none;--r:8px;--r-sm:6px;
+  --gap:14px;--pad:18px;--stack:12px;--sect:22px;--measure:620px;
+  --fs-xs:.75rem;--fs-sm:.8125rem;--fs-md:.875rem;--fs-base:.875rem;--fs-lg:.9375rem;--fs-xl:1.25rem;--fs-2xl:1.5rem;
+  color-scheme:light dark;accent-color:var(--accent-fill);
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#131315;--panel:#1c1c1e;--panel2:#2a2a2d;--line:rgba(84,84,88,.6);--line-strong:rgba(84,84,88,.9);--fg:#f2f2f7;--muted:#a1a1a6;
-  --accent:#2997ff;--accent-fill:#0071e3;--accent-fg:#fff;--accent-soft:rgba(41,151,255,.14);--ring:rgba(41,151,255,.4);
-  --ok:#30d158;--ok-soft:rgba(48,209,88,.16);--warn:#ff9f0a;--warn-soft:rgba(255,159,10,.16);--danger:#ff6961;--danger-soft:rgba(255,69,58,.16);
-  --switch-on:#30d158;--seg:rgba(120,120,128,.24);--seg-on:#636366;--glass:rgba(28,28,30,.76);
+  --bg:#09090b;--panel:#111113;--panel2:#18181b;--side:#09090b;
+  --line:#27272a;--line-strong:#3f3f46;--fg:#fafafa;--muted:#a1a1aa;
+  --accent:#fafafa;--accent-fill:#fafafa;--accent-fg:#09090b;--accent-soft:#1c1c20;--ring:rgba(250,250,250,.22);
+  --danger-fill:#dc2626;
+  --ok:#4ade80;--ok-dot:#22c55e;--ok-soft:rgba(34,197,94,.09);--ok-line:rgba(34,197,94,.24);
+  --warn:#fbbf24;--warn-dot:#f59e0b;--warn-soft:rgba(245,158,11,.1);--warn-line:rgba(245,158,11,.24);
+  --danger:#f87171;--danger-dot:#ef4444;--danger-soft:rgba(239,68,68,.1);--danger-line:rgba(239,68,68,.26);
+  --switch-off:#3f3f46;--switch-on:#fafafa;--switch-knob:#09090b;
+  --seg:#18181b;--seg-on:#27272a;--glass:rgba(17,17,19,.94);
   --shadow:none;
 }}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{font:var(--fs-base)/1.5 var(--sans);color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-a{color:var(--accent);text-decoration:none}
-:where(p,small,dd,li,.notice) a:hover{text-decoration:underline;text-underline-offset:.18em}  /* 文字裡的連結（「說明」這類）滑過時加底線 */
-::selection{background:var(--ring)}
-:where(a,button,summary,label){-webkit-tap-highlight-color:transparent}  /* 手機上點按鈕不閃方形灰框，按下的樣子由各自的 :active 給 */
-h1{font-size:var(--fs-2xl);font-weight:700;line-height:1.15;margin:0;letter-spacing:-.022em}
-h2{font-size:var(--fs-lg);font-weight:600;margin:0;letter-spacing:-.012em}
+body{font:var(--fs-base)/1.55 var(--sans);color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+svg.i{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+a{color:var(--fg);text-decoration:none}
+:where(p,small,dd,li,.notice) a:not(.btn):not(.pill):not(.nt){color:var(--fg);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;transition:text-decoration-color .15s}
+:where(p,small,dd,li,.notice) a:not(.btn):not(.pill):not(.nt):hover{text-decoration-color:var(--fg)}
+::selection{background:var(--accent-fill);color:var(--accent-fg)}
+:where(a,button,summary,label){-webkit-tap-highlight-color:transparent}
+h1{font-size:var(--fs-2xl);font-weight:600;line-height:1.2;margin:0;letter-spacing:-.025em}
+h2{font-size:var(--fs-lg);font-weight:600;margin:0;letter-spacing:-.014em}
 h1,h2,h3{text-wrap:balance}
-h3{font-size:var(--fs-base);font-weight:600;margin:0}
-p{margin:0;line-height:1.6}  /* 中文段落行距寬一點，兩三行的說明才不擠 */
-p,.field>small,.switch .lbl small{text-wrap:pretty}  /* 最後一行別只剩一個字 */
+h3{font-size:var(--fs-md);font-weight:600;margin:0;letter-spacing:-.01em}
+p{margin:0;line-height:1.6}
+p,.field>small,.switch .lbl small{text-wrap:pretty}
 b,strong{font-weight:600}
-code{font:var(--fs-sm) var(--mono);background:var(--panel2);border:1px solid var(--line);padding:1px 6px;border-radius:6px;word-break:break-all}
+code{font:var(--fs-xs) var(--mono);background:var(--panel2);border:1px solid var(--line);padding:1px 5px;border-radius:4px;word-break:break-all}
 .hidden{display:none!important}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}  /* 只給讀屏器 */
-.skip{position:fixed;left:12px;top:-64px;z-index:60;padding:10px 16px;border-radius:var(--r-sm);background:var(--accent-fill);color:#fff;font-weight:600}.skip:focus{top:12px}  /* 鍵盤第一下：跳過側欄 */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:fixed;left:12px;top:-64px;z-index:60;padding:8px 14px;border-radius:var(--r-sm);background:var(--accent-fill);color:var(--accent-fg);font-weight:500}.skip:focus{top:12px}
 h1[tabindex="-1"]:focus{box-shadow:none}
-input[aria-invalid=true],input[aria-invalid=true]:focus{border-color:var(--danger)}input[aria-invalid=true]:focus{box-shadow:0 0 0 3.5px var(--danger-soft)}  /* 沒填好的欄位：游標移過去也還是紅框 */
+input[aria-invalid=true],input[aria-invalid=true]:focus{border-color:var(--danger)}input[aria-invalid=true]:focus{box-shadow:0 0 0 3px var(--danger-soft)}
 .hint{color:var(--muted);font-size:var(--fs-sm)}
-/* 說明文字不跟著卡片拉到整個寬度，一行太長眼睛找不到下一行 */
 p.hint:not(.row),.hint>p,.field>small,.switch .lbl{max-width:var(--measure)}
-/* 數字一律等寬：統計、大小、時間上下對得齊 */
 .stat .n,.chip .n,.kv,.li .sub,.lg,.ss .sn,.logs,.pill,.scanbar{font-variant-numeric:tabular-nums}
-:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:none;box-shadow:0 0 0 3.5px var(--ring)}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .grow{flex:1;min-width:0}
 .row{display:flex;gap:8px;align-items:center}
 .wrap{flex-wrap:wrap}
 .stack>*+*{margin-top:var(--stack)}
-.stack>.switch+.switch{margin-top:4px}  /* 連續幾個開關是一組，靠近一點 */
-.stack>.sect{margin-top:var(--sect)}  /* 卡片裡另起一段（例如「挑選要提取的影片」），和上面的狀態分開 */
-/* 小工具：間距、寬度、文字顏色（取代行內 style，所以和行內 style 一樣優先：!important） */
+.stack>.switch+.switch{margin-top:4px}
+.stack>.sect{margin-top:var(--sect);padding-top:16px;border-top:1px solid var(--line)}
 .mt2{margin-top:2px!important}.mt4{margin-top:4px!important}.mt6{margin-top:6px!important}.mt8{margin-top:8px!important}.mt10{margin-top:10px!important}.mt12{margin-top:12px!important}.mt14{margin-top:14px!important}.mt16{margin-top:16px!important}
 .mb8{margin-bottom:8px!important}.mb12{margin-bottom:12px!important}.mb16{margin-bottom:16px!important}.my8{margin:8px 0!important}.m18{margin:18px!important}.pt10{padding-top:10px!important}.p0{padding:0!important}
 .w-auto{width:auto!important}.w6{width:6.5em!important}.w7{width:7em!important}.w75{width:7.5em!important}.w85{width:8.5em!important}.maxw280{max-width:280px!important}.maxw320{max-width:320px!important}
 .gap6{gap:6px!important}.gap14{gap:14px!important}.fe{justify-content:flex-end!important}.center{text-align:center!important}
 .t-warn{color:var(--warn)!important}.t-bad{color:var(--danger)!important}.brk{word-break:break-all!important}.pre{white-space:pre-wrap!important;word-break:break-all!important}
-.sp>*+*{margin-left:1em}  /* 同一行用空隙隔開的幾段文字（不用全形空白） */
-/* 看起來像連結的按鈕：滑鼠和鍵盤都點得到 */
-.link{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-align:left}
-.link:hover{text-decoration:underline}
-.doc{white-space:nowrap}  /* 說明文字結尾連到 wiki 的「說明」 */
-.pager{padding-top:var(--stack)}
+.sp>*+*{margin-left:1em}
+.link{font:inherit;color:var(--fg);background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.link:hover{text-decoration-color:var(--fg)}
+.doc{white-space:nowrap;font-size:var(--fs-xs);color:var(--muted)!important}
+.doc:hover{color:var(--fg)!important}
+.pager{padding-top:var(--stack);border-top:1px solid var(--line);margin-top:var(--stack)}
 
 /* 按鈕與表單 */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:var(--fs-md);font-weight:500;padding:7px 14px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer;white-space:nowrap;box-shadow:0 .5px 1.5px rgba(0,0,0,.06);transition:background .15s,border-color .15s,box-shadow .15s}
-.btn:hover{background:var(--panel2)}
-.btn:active{box-shadow:none;filter:brightness(.97)}
-.btn:disabled{opacity:.5;cursor:default;box-shadow:none}
-.btn.primary{background:var(--accent-fill);border-color:transparent;color:var(--accent-fg);font-weight:600;box-shadow:none}
-.btn.primary:hover{filter:brightness(.92)}  /* 滑過時變深一點，白字的對比不降 */
-.btn.danger{color:var(--danger)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:var(--fs-sm);font-weight:500;padding:6px 12px;min-height:32px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--panel);color:var(--fg);text-decoration:none;cursor:pointer;white-space:nowrap;box-shadow:none;transition:background .12s,border-color .12s,color .12s,opacity .12s}
+.btn:hover{background:var(--panel2);border-color:var(--muted)}
+.btn:active{opacity:.82}
+.btn:disabled{opacity:.42;cursor:default}
+.btn.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--accent-fg);font-weight:500}
+.btn.primary:hover{opacity:.86;background:var(--accent-fill);border-color:var(--accent-fill)}
+.btn.danger{color:var(--danger);border-color:var(--danger-line)}
+.btn.danger:hover{background:var(--danger-soft);border-color:var(--danger)}
 .btn.danger.solid{background:var(--danger-fill);border-color:var(--danger-fill);color:#fff}
-.btn.ghost{border-color:transparent;background:transparent;color:var(--muted);box-shadow:none}.btn.ghost.danger{color:var(--danger)}
-.btn.ghost:hover{background:var(--panel2);color:var(--fg)}
-.btn.sm{padding:4px 10px;font-size:var(--fs-sm);border-radius:7px}
-.btn.icon{padding:6px}
-.btn.full{width:100%}
-input,select,textarea{font:inherit;font-size:var(--fs-md);width:100%;padding:8px 11px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--fg);outline:none;transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3.5px var(--ring)}
-input,textarea{caret-color:var(--accent)}
-::placeholder{color:var(--muted);opacity:1}
-textarea{resize:vertical;font-family:var(--mono);font-size:var(--fs-sm)}
+.btn.danger.solid:hover{opacity:.88;background:var(--danger-fill)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.ghost.danger{color:var(--danger)}
+.btn.ghost:hover{background:var(--panel2);border-color:transparent;color:var(--fg)}
+.btn.ghost.danger:hover{background:var(--danger-soft);color:var(--danger)}
+.btn.sm{padding:4px 9px;min-height:28px;font-size:var(--fs-xs);border-radius:5px}
+.btn.icon{padding:6px;min-width:30px}
+.btn.full{width:100%;min-height:36px}
+input,select,textarea{font:inherit;font-size:var(--fs-sm);width:100%;padding:7px 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--fg);outline:none;transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus,textarea:focus{border-color:var(--fg);box-shadow:0 0 0 3px var(--ring)}
+input,textarea{caret-color:var(--fg)}
+::placeholder{color:var(--muted);opacity:.75}
+textarea{resize:vertical;font-family:var(--mono);font-size:var(--fs-xs);line-height:1.6}
 .field{display:block}
-.field>span{display:block;font-size:var(--fs-md);font-weight:500;margin-bottom:6px}  /* 和開關的標題同一個樣子：都是控制項的名稱 */
-.field>small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:6px;line-height:1.6}
+.field>span{display:block;font-size:var(--fs-sm);font-weight:500;margin-bottom:5px;color:var(--fg)}
+.field>small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:5px;line-height:1.55}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:var(--gap)}
 .inline{display:flex;gap:8px}.inline>input{flex:1;min-width:0}
-/* 開關 */
-.switch{display:flex;gap:12px;align-items:flex-start;cursor:pointer;padding:6px 0;position:relative}  /* 藏起來的 checkbox 以它定位，不會撐大可捲動的對話框 */
+
+/* 開關與清單控制項 */
+.switch{display:flex;gap:11px;align-items:flex-start;cursor:pointer;padding:5px 0;position:relative}
 .dupm{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px dashed var(--line);cursor:pointer}
 .dupm input{width:auto;flex:none;margin-top:3px}
 .dupm .p{word-break:break-all}
-.li>input.chk{width:auto;flex:none;margin-top:4px}.li .main select.sm,.li .main input.sm{font-size:var(--fs-sm);padding:4px 8px;width:auto}
+.li>input.chk{width:auto;flex:none;margin-top:3px}.li .main select.sm,.li .main input.sm{font-size:var(--fs-xs);padding:4px 8px;width:auto}
 .li .main input.sm.tmdb{width:8.5em}.li .main input.sm.season{width:6.5em}.li .main input.sm.fmt{width:10em}.li .main input.sm.js-tpath{width:16em}
 .ogparts{display:flex;flex-direction:column;gap:6px;margin-top:8px}.ogparts .ogpart{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px 10px}
-.ogmap{font-size:var(--fs-sm);color:var(--muted);word-break:break-all}.ogmap b{color:var(--fg);font-weight:500}
+.ogmap{font-size:var(--fs-xs);color:var(--muted);word-break:break-all}.ogmap b{color:var(--fg);font-weight:500}
 .selall{flex:none;white-space:nowrap;cursor:pointer}.selall input{width:auto}
 .reasons{margin:6px 0 0;padding-left:18px;color:var(--warn);font-size:var(--fs-sm);display:flex;flex-direction:column;gap:2px}.reasons li{word-break:break-all}
-.ogpart{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);padding:4px 8px;border:1px solid var(--line);border-radius:8px}
+.ogpart{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);padding:4px 8px;border:1px solid var(--line);border-radius:var(--r-sm)}
 .dupbar{position:sticky;top:0;z-index:2;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--line)}
-@media (max-width:520px){#dupSelInfo,#purgeSel:not(:empty){flex-basis:100%}}  /* 窄螢幕上勾了幾個自己一行，不擠成一條 */
-.seg{display:inline-flex;background:var(--seg);border-radius:10px;padding:2px;gap:2px;flex-wrap:wrap}
-.seg button{border:0;background:transparent;padding:5px 14px;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--fg);border-radius:8px;cursor:pointer;white-space:nowrap;transition:background .15s,box-shadow .15s}
-/* 窄螢幕上頁內分頁不折成兩行（會有一個孤零零掉到第二行），改成左右滑；選中的那個捲到中間 */
-@media (max-width:640px){.subtabs{display:inline-flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.subtabs::-webkit-scrollbar{display:none}.subtabs button{flex:none}}
-@media (max-width:640px){input,select,textarea,.li .main select.sm,.li .main input.sm{font-size:16px}}  /* 小於 16px 時 iPhone 一點輸入框就放大整頁 */  /* 窄螢幕上分頁按鈕窄一點，360 寬的手機也排得下一行 */
-.seg button:not(.on):hover{background:var(--seg)}
-.seg button:active,.side nav a:active{opacity:.7}
-.seg button.on{background:var(--seg-on);color:var(--fg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+@media (max-width:520px){#dupSelInfo,#purgeSel:not(:empty){flex-basis:100%}}
+
+/* 卡片內分段篩選（.seg）vs 頁內二級導覽底線 Tab（.seg.subtabs） */
+.seg{display:inline-flex;background:var(--seg);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:4px 11px;font:inherit;font-size:var(--fs-xs);font-weight:500;color:var(--muted);border-radius:4px;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s}
+.seg button:not(.on):hover{color:var(--fg)}
+.seg button:active,.side nav a:active{opacity:.75}
+.seg button.on{background:var(--seg-on);color:var(--fg);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.seg.subtabs{display:flex;width:100%;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;gap:20px;margin-bottom:20px!important}
+.seg.subtabs button{padding:8px 0 10px;border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px;font-size:var(--fs-sm);font-weight:450;color:var(--muted);background:transparent;box-shadow:none}
+.seg.subtabs button:hover{color:var(--fg);background:transparent}
+.seg.subtabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--fg);background:transparent;box-shadow:none}
+@media (max-width:640px){.seg.subtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:16px}.seg.subtabs::-webkit-scrollbar{display:none}.seg.subtabs button{flex:none}}
+@media (max-width:640px){input,select,textarea,.li .main select.sm,.li .main input.sm{font-size:16px}}
+
 .switch input{position:absolute;opacity:0;width:1px;height:1px}
-.switch .track{flex:none;width:42px;height:26px;border-radius:13px;background:rgba(120,120,128,.32);position:relative;transition:background .2s;margin-top:-1px}
-.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2),0 0 0 .5px rgba(0,0,0,.04);transition:transform .2s cubic-bezier(.2,.8,.3,1.1)}
+.switch .track{flex:none;width:36px;height:20px;border-radius:10px;background:var(--switch-off);position:relative;transition:background .16s;margin-top:1px}
+.switch .track::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--switch-knob);transition:transform .16s cubic-bezier(.2,.8,.3,1)}
 .switch input:checked+.track{background:var(--switch-on)}
 .switch input:checked+.track::after{transform:translateX(16px)}
-.switch input:focus-visible+.track{box-shadow:0 0 0 3.5px var(--ring)}
-.switch .lbl{font-size:var(--fs-md);font-weight:500;line-height:1.4;padding-top:3px}.switch .lbl small{display:block;color:var(--muted);font-size:var(--fs-xs);line-height:1.6;margin-top:2px}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px var(--ring)}
+.switch .lbl{font-size:var(--fs-sm);font-weight:500;line-height:1.45;padding-top:1px}.switch .lbl small{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400;line-height:1.55;margin-top:2px}
 
-/* 標籤 */
-.pill{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);font-weight:600;padding:2px 9px;border-radius:999px;background:var(--seg);color:var(--muted);border:1px solid transparent;white-space:nowrap}
-.pill.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
-.pill.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.pill.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
-.pill.accent{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+/* 狀態標籤：克制微邊框方角，僅在語意狀態時出現低飽和色彩 */
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;line-height:1.3;padding:2px 7px;border-radius:4px;background:var(--panel2);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok-line)}
+.pill.warn{background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+.pill.bad{background:var(--danger-soft);color:var(--danger);border-color:var(--danger-line)}
+.pill.accent{background:var(--panel2);color:var(--fg);border-color:var(--line-strong)}
+a.pill{text-decoration:none!important}a.pill:hover{filter:brightness(.95)}
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
 
-/* 版面 */
-.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;padding:18px 12px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-right:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 16px}
-.brand svg{width:32px;height:32px;flex:none}
-.brand b{font-size:var(--fs-lg);font-weight:700;letter-spacing:-.01em;display:block;line-height:1.2}.brand small{color:var(--muted);font-size:var(--fs-xs);display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side nav{display:flex;flex-direction:column;gap:2px}
-.side nav a{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;color:var(--fg);font-size:var(--fs-md);font-weight:500;white-space:nowrap}
-.side nav a:hover{background:var(--seg)}
-.side nav a.on{background:var(--accent-fill);color:#fff}
-/* 側欄每個項目一個彩色小方塊圖示（系統設定那樣）：顏色照項目分，選中時不變 */
-.side nav :is(a,button) .i{width:26px;height:26px;padding:5px;border-radius:7px;color:#fff;background:var(--ic,#8e8e93);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1)}
-.side nav .more{display:none}  /* 「更多」只在窄螢幕的底部標籤列出現 */
-[data-tab=overview]{--ic:#8e8e93}[data-tab=libraries]{--ic:#5856d6}[data-tab="115"]{--ic:#007aff}
-[data-tab=tools]{--ic:#ff9500}[data-tab=moviepilot]{--ic:#af52de}
-[data-tab=users]{--ic:#34c759}[data-tab=logs]{--ic:#636366}[data-tab=settings]{--ic:#8e8e93}
-.side .foot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
-.side .star{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:var(--r-sm);border:1px solid var(--line);color:var(--muted);font-size:var(--fs-sm);font-weight:500}
+/* 版面與單色細線側欄 */
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;padding:14px 10px 12px;background:var(--side);border-right:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;padding:2px 10px 14px;margin:0 -10px 8px;border-bottom:1px solid var(--line)}
+.brand svg{width:24px;height:24px;flex:none}
+.brand b{font-size:var(--fs-md);font-weight:600;letter-spacing:-.02em;display:block;line-height:1.2}.brand small{color:var(--muted);font-size:11.5px;display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono)}
+.side nav{display:flex;flex-direction:column;gap:1px}
+.side nav a{position:relative;display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:var(--r-sm);color:var(--muted);font-size:13.5px;font-weight:450;white-space:nowrap;transition:background .12s,color .12s}
+.side nav a:hover{background:var(--panel2);color:var(--fg)}
+.side nav a.on{background:var(--panel2);color:var(--fg);font-weight:550}
+.side nav a.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:2px;border-radius:1px;background:var(--fg)}
+.side nav :is(a,button) .i{width:15px;height:15px;padding:0;border-radius:0;color:var(--muted);background:none;box-shadow:none}
+.side nav a:hover .i,.side nav a.on .i{color:var(--fg)}
+.side nav a[data-tab="users"]{margin-top:10px;position:relative}
+.side nav a[data-tab="users"]::after{content:"";position:absolute;left:10px;right:10px;top:-6px;height:1px;background:var(--line);pointer-events:none}
+.side nav .more{display:none}
+.side .foot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.side .star{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--r-sm);border:0;color:var(--muted);font-size:var(--fs-xs);font-weight:450}
 .side .star:hover{background:var(--panel2);color:var(--fg)}
-.i.gold,.gold{color:#d9a21b}.side .star .gold{margin-left:auto;fill:currentColor}
-.auth-foot{text-align:center;font-size:var(--fs-sm);color:var(--muted);display:flex;gap:6px;justify-content:center;align-items:center}
-main{min-width:0;padding:32px 40px 80px}
-.page{max-width:1040px;margin:0 auto}
-.page-h{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap);margin-bottom:var(--sect);flex-wrap:wrap}
-.page-h .sub{color:var(--muted);margin-top:8px;max-width:var(--measure);font-size:var(--fs-base)}
-.banner{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-radius:12px;background:var(--warn-soft);color:var(--warn);margin:0 auto var(--gap);max-width:1040px;font-size:var(--fs-md)}
-.banner.info{background:var(--accent-soft);color:var(--fg);align-items:center;flex-wrap:wrap}.banner.info>.i{color:var(--accent)}.banner.info>#updText{flex:1 1 240px}
-.side .vercard{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer;position:relative}
+.i.gold,.gold{color:var(--muted)}.side .star .gold{margin-left:auto}
+.auth-foot{text-align:center;font-size:var(--fs-xs);color:var(--muted);display:flex;gap:6px;justify-content:center;align-items:center}
+main{min-width:0;padding:28px 40px 80px}
+.page{max-width:1000px;margin:0 auto}
+.page-h{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap);margin-bottom:18px;flex-wrap:wrap}
+.page-h .sub{color:var(--muted);margin-top:4px;max-width:var(--measure);font-size:var(--fs-sm)}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn);margin:0 auto var(--gap);max-width:1000px;font-size:var(--fs-sm)}
+.banner.info{background:var(--panel);border:1px solid var(--line-strong);color:var(--fg);align-items:center;flex-wrap:wrap}.banner.info>.i{color:var(--fg)}.banner.info>#updText{flex:1 1 240px}
+.side .vercard{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer;position:relative}
 .side .vercard:hover{background:var(--panel2)}
 .side .vercard .vic{display:grid;place-items:center;flex:none;color:var(--muted)}
 .side .vercard .vt{display:flex;flex-direction:column;min-width:0;line-height:1.3}
-.side .vercard .vt b{font-size:var(--fs-sm);font-weight:600}
-.side .vercard .vt small{font-size:var(--fs-xs);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.side .vercard.ok .vic{color:var(--ok)}.side .vercard.bad .vic{color:var(--warn)}
-.side .vercard.new{border-color:transparent;background:var(--accent-soft)}.side .vercard.new .vic,.side .vercard.new .vt b{color:var(--accent)}
-.side .footrow{display:flex;gap:4px}.side .footrow .btn{flex:1;padding:7px 6px;font-size:var(--fs-sm)}
-.updot{width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:auto;flex:none}
+.side .vercard .vt b{font-size:var(--fs-xs);font-weight:500}
+.side .vercard .vt small{font-size:11px;font-family:var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side .vercard.ok .vic{color:var(--ok-dot)}.side .vercard.bad .vic{color:var(--warn-dot)}
+.side .vercard.new{background:var(--panel2)}.side .vercard.new .vic,.side .vercard.new .vt b{color:var(--fg)}
+.side .footrow{display:flex;gap:2px;margin-top:2px}.side .footrow .btn{flex:1;padding:5px 6px;min-height:28px;font-size:var(--fs-xs);justify-content:flex-start}
+.updot{width:6px;height:6px;border-radius:50%;background:var(--ok-dot);margin-left:auto;flex:none}
 .changes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}.changes li{word-break:break-all}.changes .hint{margin-left:8px;white-space:nowrap}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:var(--gap);min-width:0;scroll-margin-top:16px}
-.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;min-height:56px;padding:8px var(--pad);border-bottom:1px solid var(--line);flex-wrap:wrap}  /* 只有標題、放小按鈕、放一般按鈕的標題列都一樣高 */
+
+/* 卡片與髮絲線結構 */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:none;margin-bottom:var(--gap);min-width:0;scroll-margin-top:16px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;min-height:46px;padding:8px var(--pad);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .card-b{padding:var(--pad)}
-.card-f{display:flex;gap:8px;align-items:center;padding:12px var(--pad);border-top:1px solid var(--line);background:var(--panel2);border-radius:0 0 var(--r) var(--r);flex-wrap:wrap}
+.card-f{display:flex;gap:8px;align-items:center;padding:10px var(--pad);border-top:1px solid var(--line);background:var(--bg);border-radius:0 0 var(--r) var(--r);flex-wrap:wrap}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}.grid2>.card{margin:0}
-/* 概覽的管線：115 → 同步 → 刮削 → 媒體庫 → 播放器。每一步一個狀態點和一句現況；第一個還沒做好的必要步驟給藍色按鈕，就是現在該做的那一件 */
-.pipe{list-style:none;margin:0 0 var(--gap);padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
-.node{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px 18px;min-width:0}
+
+/* 概覽 5 步管線：Vercel 部署軌道風格，步號 01–05 + 細線分隔 + 僅狀態點帶色 */
+.pipe{list-style:none;counter-reset:pipe;margin:0 0 var(--gap);padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.node{position:relative;counter-increment:pipe;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:15px 16px;min-width:0}
 .node+.node{border-left:1px solid var(--line)}
-.node+.node::before{content:"";position:absolute;left:-6px;top:24px;width:10px;height:10px;background:var(--panel);border-top:1px solid var(--line-strong);border-right:1px solid var(--line-strong);transform:rotate(45deg)}  /* 兩步之間的分隔線上一個箭頭，看得出從左往右流 */
-.node[data-next]{background:var(--accent-soft)}.node[data-next]+.node::before{background:var(--panel)}
-.node:first-child{border-radius:var(--r) 0 0 var(--r)}.node:last-child{border-radius:0 var(--r) var(--r) 0}
-.node .nt{display:flex;align-items:center;gap:8px;color:var(--fg);font-weight:600}
-.node a.nt:hover{color:var(--accent)}
-.node .nt small{color:var(--muted);font-size:var(--fs-xs);font-weight:500}
-.node .ns{color:var(--muted);font-size:var(--fs-sm);line-height:1.5;overflow-wrap:anywhere}
+.node::after{content:"0" counter(pipe);position:absolute;right:12px;top:14px;font:11px var(--mono);color:var(--muted);opacity:.45;pointer-events:none}
+.node[data-next]{background:var(--panel2);box-shadow:inset 0 2px 0 var(--fg)}
+.node .nt{display:flex;align-items:center;gap:7px;color:var(--fg);font-size:var(--fs-sm);font-weight:600;padding-right:22px}
+.node a.nt:hover{text-decoration:underline;text-underline-offset:3px}
+.node .nt small{color:var(--muted);font-size:11px;font-weight:450}
+.node .ns{color:var(--muted);font-size:var(--fs-xs);line-height:1.55;overflow-wrap:anywhere}
 .node .np{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;max-width:100%}
-.node .np code{white-space:nowrap;word-break:normal;overflow:hidden;text-overflow:ellipsis;max-width:100%}  /* 位址不從中間斷開；太窄時複製按鈕換到下一行 */
-.node .dot{flex:none;width:9px;height:9px;color:var(--muted)}
-.node[data-st=ok] .dot{color:var(--ok)}.node[data-st=busy] .dot{color:var(--accent)}.node[data-st=warn] .dot{color:var(--warn)}.node[data-st=bad] .dot{color:var(--danger)}
-.node[data-st=todo] .dot{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}  /* 還沒做：空心 */
-.node[data-st=off] .dot,.node[data-st=wait] .dot{opacity:.45}
-.node[data-st=busy] .dot{animation:pulse 1.2s ease-in-out infinite alternate}
-@keyframes pulse{to{opacity:.35}}
-@media (pointer:coarse){.btn,.seg button{min-height:44px}.btn.icon{min-width:44px}}  /* 手指按的按鈕至少 44 高 */
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{background:var(--panel2);border-radius:10px;padding:8px 12px;min-width:76px}
-.chip .n{font-weight:600;font-size:var(--fs-lg);letter-spacing:-.012em}.chip .l{color:var(--muted);font-size:var(--fs-xs)}
-.chip.hl{background:var(--accent-soft);border-color:transparent}.chip.hl .n{color:var(--accent)}
-button.chip{border:1px solid transparent;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:background .15s,border-color .15s}
-button.chip:hover{background:var(--seg)}
-button.chip.on{background:var(--accent-soft);border-color:var(--accent)}
-button.chip.on .n{color:var(--accent)}
-.ubar{height:5px;border-radius:3px;background:var(--seg);overflow:hidden;margin-top:6px}.ubar>i{display:block;height:100%;border-radius:3px;background:var(--accent);min-width:2px}.ubar.bytes>i{background:var(--ok)}
-.chk-inline{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;font-size:var(--fs-sm);color:var(--muted)}.chk-inline input{width:auto;margin:0;padding:0;flex:none}
-.list>.li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.node .np code{white-space:nowrap;word-break:normal;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.node .dot{flex:none;width:7px;height:7px;color:var(--muted)}
+.node[data-st=ok] .dot{color:var(--ok-dot)}.node[data-st=busy] .dot{color:var(--fg)}.node[data-st=warn] .dot{color:var(--warn-dot)}.node[data-st=bad] .dot{color:var(--danger-dot)}
+.node[data-st=todo] .dot{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.node[data-st=off] .dot,.node[data-st=wait] .dot{opacity:.4}
+.node[data-st=busy] .dot{animation:pulse 1.1s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.25}}
+@media (pointer:coarse){.btn,.seg button{min-height:44px}.btn.icon{min-width:44px}}
+
+/* 指標條（取代灰底統計小方塊）：1px 內部髮絲線格線 + 標籤在上、等寬數字在下 */
+.chips{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.chip{flex:1 1 124px;display:flex;flex-direction:column-reverse;gap:3px;background:var(--panel);border-radius:0;padding:11px 14px;min-width:108px}
+.chip .n{font-family:var(--mono);font-weight:600;font-size:var(--fs-xl);line-height:1.2;letter-spacing:-.03em;color:var(--fg)}
+.chip .l{color:var(--muted);font-size:11.5px;font-weight:450}
+.chip.hl{background:var(--panel)}.chip.hl .n{color:var(--fg)}
+button.chip{border:0;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:background .12s,color .12s}
+button.chip:hover{background:var(--panel2)}
+button.chip:focus-visible{box-shadow:inset 0 0 0 2px var(--fg)}
+button.chip.on{background:var(--accent-fill);color:var(--accent-fg)}
+button.chip.on .n,button.chip.on .l{color:var(--accent-fg)}
+button.chip.on .l{opacity:.72}
+
+.ubar{height:3px;border-radius:2px;background:var(--panel2);overflow:hidden;margin-top:6px}.ubar>i{display:block;height:100%;border-radius:2px;background:var(--fg);min-width:2px}.ubar.bytes>i{background:var(--muted)}
+.chk-inline{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;font-size:var(--fs-xs);color:var(--muted)}.chk-inline input{width:auto;margin:0;padding:0;flex:none}
+.list>.li{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .list>.li:first-child{border-top:0;padding-top:0}.list>.li:last-child{padding-bottom:0}
 .li .main{flex:1;min-width:0}.li .main b{word-break:break-all}
-.li .main>b,.li .main>.row>b:first-child{font-weight:500}  /* 清單項目的名稱用 500，和卡片裡的小標題（600）分開，長清單也不會整片粗字 */
-.li .sub{color:var(--muted);font-size:var(--fs-sm);word-break:break-all}
-.li.top{align-items:flex-start}.li.top>.btn{margin-top:2px}
-/* 補全缺集：一季一行，缺集只列數量和壓縮後的區間 */
-.ss{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:var(--fs-sm);color:var(--muted);margin-top:4px}
-.ss .sn{font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}.ss .eps{word-break:break-all}
-.avatar{width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:600;flex:none;overflow:hidden}
+.li .main>b,.li .main>.row>b:first-child{font-weight:500}
+.li .sub{color:var(--muted);font-size:var(--fs-xs);margin-top:2px;word-break:break-all}
+.li.top{align-items:flex-start}.li.top>.btn{margin-top:1px}
+.ss{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:var(--fs-xs);color:var(--muted);margin-top:4px}
+.ss .sn{font-weight:600;color:var(--fg);font-family:var(--mono);font-variant-numeric:tabular-nums}.ss .eps{word-break:break-all}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);color:var(--fg);display:grid;place-items:center;font-weight:600;font-size:var(--fs-sm);flex:none;overflow:hidden}
 .avatar img{width:100%;height:100%;object-fit:cover}
-.avatar.lg{width:56px;height:56px;font-size:20px}
-.meter{height:6px;background:var(--seg);border-radius:3px;overflow:hidden}.meter>div{height:100%;background:var(--accent);border-radius:3px;transition:width .3s}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:8px var(--gap);font-size:var(--fs-md)}.kv>dt{color:var(--muted)}.kv>dd{margin:0;min-width:0;word-break:break-all}
-.path{display:flex;align-items:center;gap:8px;min-width:0}.path svg{color:var(--muted)}.path span{word-break:break-all}
+.avatar.lg{width:48px;height:48px;font-size:18px}
+.meter{height:4px;background:var(--panel2);border-radius:2px;overflow:hidden}.meter>div{height:100%;background:var(--fg);border-radius:2px;transition:width .25s}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px var(--gap);font-size:var(--fs-sm)}.kv>dt{color:var(--muted)}.kv>dd{margin:0;min-width:0;word-break:break-all}
+.path{display:flex;align-items:center;gap:8px;min-width:0}.path svg{color:var(--muted)}.path span{word-break:break-all;font-family:var(--mono);font-size:var(--fs-xs)}
 .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.flow .arrow{color:var(--muted)}
-.empty{text-align:center;padding:24px 12px;color:var(--muted)}.empty b{display:block;color:var(--fg);margin-bottom:4px}
-.notice{padding:10px 12px;border-radius:10px;font-size:var(--fs-sm);background:var(--panel2);border:1px solid var(--line)}
-.notice.stack{padding:var(--gap)}  /* 當成小表單框（新增同步任務）時，內距和裡面的欄位間距一樣 */
-.notice.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
-.notice.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.notice.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
-/* 前提沒滿足（還沒登入 115、還沒設定 MoviePilot）的卡片：只留說明（.gk）和「去登入／去設定」，其餘控制項收起來，免得按了才失敗 */
+.empty{text-align:center;padding:24px 12px;color:var(--muted);font-size:var(--fs-sm)}.empty b{display:block;color:var(--fg);font-weight:550;margin-bottom:4px}
+.notice{padding:10px 12px;border-radius:var(--r-sm);font-size:var(--fs-sm);background:var(--panel2);border:1px solid var(--line)}
+.notice.stack{padding:16px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.notice.ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok-line)}
+.notice.warn{background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+.notice.bad{background:var(--danger-soft);color:var(--danger);border-color:var(--danger-line)}
 .card.gated .card-b>:not(.gk),.card.gated .card-h>:not(h2),.card.gated .card-f{display:none}
-details.more>summary{cursor:pointer;color:var(--muted);font-size:var(--fs-sm);list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.more>summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs);font-weight:500;list-style:none;display:inline-flex;align-items:center;gap:6px}
 details.more>summary:hover{color:var(--fg)}
-details.more>summary::before{content:"›";display:inline-block;transition:transform .15s;font-size:16px}
+details.more>summary::before{content:"›";display:inline-block;transition:transform .12s;font-size:14px;line-height:1}
 details.more[open]>summary::before{transform:rotate(90deg)}
 details.more>summary::-webkit-details-marker{display:none}
-details.more>.in{margin-top:var(--stack)}
+details.more>.in{margin-top:var(--stack);padding-left:12px;border-left:1px solid var(--line)}
 details.dupshow>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
-details.dupshow>summary::before{content:"›";display:inline-block;transition:transform .15s;font-size:18px;color:var(--muted)}
+details.dupshow>summary::before{content:"›";display:inline-block;transition:transform .12s;font-size:16px;color:var(--muted)}
 details.dupshow[open]>summary::before{transform:rotate(90deg)}
 details.dupshow>summary::-webkit-details-marker{display:none}
 details.dupshow>.list{margin-top:10px;padding-left:14px}
 .li>label.main{cursor:pointer}
-.paths{max-height:38vh;overflow:auto;font-size:var(--fs-sm);word-break:break-all;margin:0;padding:10px 12px 10px 30px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:4px}
-details.dupshow>summary .acts{display:flex;gap:6px;flex:none;margin-left:auto}  /* 劇那一列的兩顆按鈕一起換行、靠右 */
-.qr{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap;padding:var(--gap);border:1px dashed var(--line);border-radius:10px;margin-top:var(--gap)}
-.qr img{width:180px;height:180px;background:#fff;border-radius:8px;padding:6px}
-.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;display:inline-block;flex:none}
+.paths{max-height:38vh;overflow:auto;font:var(--fs-xs)/1.6 var(--mono);word-break:break-all;margin:0;padding:10px 12px 10px 28px;border:1px solid var(--line);border-radius:var(--r-sm);display:flex;flex-direction:column;gap:4px}
+details.dupshow>summary .acts{display:flex;gap:6px;flex:none;margin-left:auto}
+.qr{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap;padding:var(--gap);border:1px solid var(--line);border-radius:var(--r);margin-top:var(--gap);background:var(--bg)}
+.qr img{width:176px;height:176px;background:#fff;border-radius:6px;padding:6px;border:1px solid var(--line)}
+.spin{width:13px;height:13px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .75s linear infinite;display:inline-block;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
-/* 掃描進度：第一次掃描不知道總數時用來回滑動的忙碌條 */
-.scanbar{display:flex;flex-direction:column;gap:4px;min-width:240px;max-width:360px;font-size:var(--fs-sm)}
+.scanbar{display:flex;flex-direction:column;gap:4px;min-width:220px;max-width:340px;font-size:var(--fs-xs)}
 .scanbar .row span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .meter.busy>div{width:35%;animation:busy 1.1s ease-in-out infinite alternate}
 @keyframes busy{from{margin-left:0}to{margin-left:65%}}
 .cover{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap;padding-bottom:var(--gap);border-bottom:1px solid var(--line)}
-.cover img,.cover .ph{width:176px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--panel2);border:1px solid var(--line);flex:none}
+.cover img,.cover .ph{width:176px;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r-sm);background:var(--panel2);border:1px solid var(--line);flex:none}
 .cover .ph{display:grid;place-items:center;color:var(--muted);font-size:var(--fs-xs)}
-/* 媒體庫：一格一個，點開對話框編輯 */
-.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--gap);margin-bottom:var(--gap)}
-.lib{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;min-width:0}
+
+/* 媒體庫 */
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--gap);margin-bottom:var(--gap)}
+.lib{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;min-width:0;transition:border-color .12s}
+.lib:hover{border-color:var(--line-strong)}
 .lib .cv{aspect-ratio:16/9;background:var(--panel2);display:grid;place-items:center;color:var(--muted);cursor:pointer;border-bottom:1px solid var(--line)}
 .lib .cv img{width:100%;height:100%;object-fit:cover;display:block}
-.lib .cv svg{width:36px;height:36px;opacity:.55}
-.lib .b{padding:10px 12px 8px;flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
-.lib .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.lib .pp{font-size:var(--fs-xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}  /* 路徑太長時省略開頭，留下資料夾名稱 */
-.lib .f{display:flex;gap:6px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
-.lib.add{border-style:dashed;box-shadow:none;background:transparent;align-items:center;justify-content:center;gap:10px;padding:18px;min-height:180px;text-align:center}
+.lib .cv svg{width:28px;height:28px;opacity:.45}
+.lib .b{padding:10px 12px 8px;flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.lib .nm{font-weight:600;font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.lib .pp{font:11.5px var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.lib .f{display:flex;gap:6px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);background:var(--bg)}
+.lib.add{border-style:dashed;background:transparent;align-items:center;justify-content:center;gap:8px;padding:18px;min-height:176px;text-align:center}
 dialog.wide{width:min(720px,calc(100vw - 32px))}
 .bk input[type=checkbox]{width:auto;flex:none;margin-top:12px}
-.bk.off .main{opacity:.55}
+.bk.off .main{opacity:.5}
 .bk .js-st:empty{display:none}
-/* 交給 MoviePilot 整理：一批一個框 */
-.reo-to{font-size:var(--fs-sm);word-break:break-all}
-/* 瀏覽 115 */
-.crumbs{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;font-size:var(--fs-sm)}
+.reo-to{font-size:var(--fs-xs);font-family:var(--mono);word-break:break-all}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;font:var(--fs-xs) var(--mono)}
 .crumbs .sep{color:var(--muted)}
-#b115List .li{padding:8px 0}
-#b115List .dir{color:var(--fg);max-width:100%}#b115List .dir:hover{color:var(--accent);text-decoration:none}
-#b115List .other{color:var(--muted);font-size:var(--fs-sm)}
+#b115List .li{padding:7px 0}
+#b115List .dir{color:var(--fg);max-width:100%;text-decoration:none}#b115List .dir:hover{text-decoration:underline;text-underline-offset:3px}
+#b115List .other{color:var(--muted);font-size:var(--fs-xs)}
 .logbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-start}
 .logbar select{width:auto}.logbar input[type=search]{flex:1 1 180px;width:auto}
-.logs{font:var(--fs-xs)/1.6 var(--mono);height:calc(100vh - 330px);min-height:280px;overflow:auto}
-.lg{display:flex;flex-wrap:wrap;gap:0 10px;padding:5px 18px;border-top:1px solid var(--line)}
+.logs{font:var(--fs-xs)/1.6 var(--mono);height:calc(100vh - 320px);min-height:280px;overflow:auto}
+.lg{display:flex;flex-wrap:wrap;gap:0 10px;padding:4px 16px;border-top:1px solid var(--line)}
+.lg:hover{background:var(--panel2)}
 .lg:first-child{border-top:0}
 .lg .t,.lg .src{color:var(--muted);white-space:nowrap}
 .lg .lv{font-weight:600;white-space:nowrap}
@@ -305,68 +325,67 @@ dialog.wide{width:min(720px,calc(100vw - 32px))}
 .lg.ERROR,.lg.CRITICAL{background:var(--danger-soft)}.lg.ERROR .lv,.lg.CRITICAL .lv{color:var(--danger)}
 .lg.DEBUG .m{color:var(--muted)}
 .ogacts{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}.ogacts .btn{justify-content:center}
-/* 每一列的「⋯」：先不整理、不看了、刪除收在這裡 */
 .rowmenu{position:relative;align-self:center}.rowmenu>summary{list-style:none}.rowmenu>summary::-webkit-details-marker{display:none}
-.rowmenu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:9em;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:0 8px 24px rgba(0,0,0,.16)}
-.rowmenu .menu .btn{justify-content:flex-start}  /* 整理每一列右邊：預覽、整理、刪除，直排不佔寬度 */
-#mText{white-space:pre-line;overflow-wrap:anywhere;min-width:0}  /* 確認框裡的長網址、長路徑要換行，不能撐出橫向捲動 */
-.savebar.wrap{flex-wrap:wrap}#ogSel,#ogBatchBar{flex:1 1 240px}#ogBatchBar .meter{margin-bottom:6px}  /* 窄螢幕上說明自己一行，按鈕排在下面 */
+.rowmenu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:9em;padding:4px;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.rowmenu .menu .btn{justify-content:flex-start}
+#mText{white-space:pre-line;overflow-wrap:anywhere;min-width:0}
+.savebar.wrap{flex-wrap:wrap}#ogSel,#ogBatchBar{flex:1 1 240px}#ogBatchBar .meter{margin-bottom:6px}
 .savebar.clean{display:none}
-.savebar{position:sticky;bottom:16px;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 12px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.12);margin-top:8px}
+.savebar{position:sticky;bottom:16px;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 14px;background:var(--glass);border:1px solid var(--line-strong);border-radius:var(--r);box-shadow:0 6px 24px rgba(0,0,0,.1);margin-top:8px}
 
 /* 登入 */
 .auth{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
-.auth .card{width:min(400px,100%)}
-.auth .brand{justify-content:center;padding:0 0 18px}
-.auth .brand svg{width:44px;height:44px}.auth .brand b{font-size:var(--fs-xl);letter-spacing:-.02em}
-.auth .card{box-shadow:0 10px 40px rgba(0,0,0,.06)}
+.auth .card{width:min(380px,100%)}
+.auth .brand{justify-content:center;padding:0 0 16px;margin:0 0 4px}
+.auth .brand svg{width:32px;height:32px}.auth .brand b{font-size:var(--fs-xl);letter-spacing:-.025em}
 
 /* 對話框與提示 */
-dialog{border:1px solid var(--line);border-radius:16px;padding:0;width:min(520px,calc(100vw - 32px));background:var(--panel);color:var(--fg);box-shadow:0 24px 60px rgba(0,0,0,.28)}
-dialog::backdrop{background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+dialog{border:1px solid var(--line-strong);border-radius:10px;padding:0;width:min(520px,calc(100vw - 32px));background:var(--panel);color:var(--fg);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.46)}
 dialog .card-b{max-height:70vh;overflow:auto}
-#pickList>button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+#pickList>button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 #pickList>button:hover,#pickList>button:focus-visible{background:var(--panel2)}
-/* 窄螢幕的「更多」：從下面出來的清單，一列至少 48 高，拇指好按 */
-dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-radius:16px 16px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-radius:12px 12px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 .sheet .grp{display:flex;flex-direction:column;padding:6px}
 .sheet .grp+.grp{border-top:1px solid var(--line)}
-.sheet .grp>:is(a,button){display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 10px;border:0;border-radius:10px;background:none;color:var(--fg);font:inherit;font-size:var(--fs-base);text-align:left;cursor:pointer}
+.sheet .grp>:is(a,button){display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 10px;border:0;border-radius:var(--r-sm);background:none;color:var(--fg);font:inherit;font-size:var(--fs-base);text-align:left;cursor:pointer}
 .sheet .grp>:is(a,button):active,.sheet .grp>:is(a,button):hover{background:var(--panel2)}
-.sheet .grp>:disabled{opacity:.5}
-.sheet .i{width:28px;height:28px;padding:5px;border-radius:7px;color:#fff;background:var(--ic,#8e8e93)}
+.sheet .grp>:disabled{opacity:.45}
+.sheet .i{width:17px;height:17px;padding:0;border-radius:0;color:var(--muted);background:none}
 .sheet .i.plain{background:none;color:var(--muted)}
-.sheet small{margin-left:auto;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sheet small{margin-left:auto;color:var(--muted);font:var(--fs-xs) var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sheet .grp>.danger,.sheet .danger .i.plain{color:var(--danger)}
 #pickList svg{color:var(--muted)}
-#toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:grid;gap:8px;z-index:50;width:min(420px,calc(100vw - 32px))}
-.toast{padding:10px 14px;border-radius:12px;background:rgba(28,28,30,.9);color:#fff;font-size:var(--fs-md);font-weight:500;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.2);animation:tin .2s ease-out}
-.toast.bad{background:var(--danger-fill);color:#fff}
-@keyframes tin{from{opacity:0;transform:translateY(6px)}}
+#toasts{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:grid;gap:8px;z-index:50;width:min(420px,calc(100vw - 32px))}
+.toast{padding:9px 14px;border-radius:var(--r);background:var(--accent-fill);color:var(--accent-fg);font-size:var(--fs-sm);font-weight:500;border:1px solid var(--line-strong);box-shadow:0 8px 24px rgba(0,0,0,.18);animation:tin .16s ease-out}
+.toast.bad{background:var(--danger-fill);border-color:var(--danger-fill);color:#fff}
+@keyframes tin{from{opacity:0;transform:translateY(5px)}}
 
 @media (max-width:860px){
   .app{grid-template-columns:minmax(0,1fr);background:none}
-  /* 手機、平板、放大到 200% 的桌面：分頁改成底部的標籤列，拇指搆得到；後四頁和重新啟動、登出收進「更多」 */
   .side{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:10;height:auto;flex-direction:row;padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));border-right:0;border-top:1px solid var(--line);gap:0}
   .side .brand,.side .foot,.side nav a.ov{display:none}
   .side nav{flex-direction:row;flex:1;max-width:560px;margin:0 auto;gap:2px}
-  .side nav :is(a,.more){display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:4px 2px;border:0;border-radius:10px;background:none;color:var(--muted);font:inherit;font-size:var(--fs-xs);font-weight:500;cursor:pointer;position:relative}
-  .side nav :is(a,.more).on{background:none;color:var(--accent)}
+  .side nav :is(a,.more){display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:50px;padding:4px 2px;border:0;border-radius:var(--r-sm);background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:500;cursor:pointer;position:relative}
+  .side nav a[data-tab="users"]{margin-top:0}.side nav a[data-tab="users"]::after{display:none}
+  .side nav a.on::before{display:none}
+  .side nav :is(a,.more).on{background:none;color:var(--fg);font-weight:600}
+  .side nav :is(a,.more).on .i{color:var(--fg)}
   .side nav a:hover{background:none}
-  .side nav .more.upd::after{content:"";position:absolute;top:5px;left:calc(50% + 10px);width:7px;height:7px;border-radius:50%;background:var(--accent)}  /* 有新版本 */
+  .side nav .more.upd::after{content:"";position:absolute;top:6px;left:calc(50% + 10px);width:6px;height:6px;border-radius:50%;background:var(--ok-dot)}
   h1{font-size:var(--fs-xl)}
-  .stat .n{font-size:1.25rem}  /* 頁面標題縮成 24 了，數字跟著小一級 */
-  main{padding:20px 16px calc(84px + env(safe-area-inset-bottom,0px))}
-  .savebar{bottom:calc(72px + env(safe-area-inset-bottom,0px))}  /* 浮在底部標籤列上面 */
-  #toasts{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
-  .card-h{padding-block:12px}  /* 單欄時卡片不並排，不必對齊高度；標題和按鈕常分成兩行，上下要留空 */
+  .chip .n{font-size:1.125rem}
+  main{padding:20px 16px calc(80px + env(safe-area-inset-bottom,0px))}
+  .savebar{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  #toasts{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+  .card-h{padding-block:10px}
   .grid2{grid-template-columns:1fr}
-  .logs{height:auto;min-height:0;overflow:visible}  /* 手機上日誌跟著頁面捲，不在頁面裡再套一層捲動 */
-  .pipe{grid-template-columns:minmax(0,1fr)}  /* 窄螢幕上五步改成直的，一步一列 */
+  .logs{height:auto;min-height:0;overflow:visible}
+  .pipe{grid-template-columns:minmax(0,1fr)}
   .node+.node{border-left:0;border-top:1px solid var(--line)}
-  .node+.node::before{left:25px;top:-6px;transform:rotate(135deg)}
-  .node:first-child{border-radius:var(--r) var(--r) 0 0}.node:last-child{border-radius:0 0 var(--r) var(--r)}
-  .node{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:14px 16px}
+  .node[data-next]{box-shadow:inset 2px 0 0 var(--fg)}
+  .node::after{display:none}
+  .node{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:12px 14px}
   .node>.nt,.node>.ns,.node>.np{grid-column:1}.node>.btn{grid-column:2;grid-row:1 / span 3}
 }
 @media (max-width:520px){
@@ -400,7 +419,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
   <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6-5.38-2.83-5.38 2.83 1.03-6L3.3 9.6l6-.9z"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
-  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="var(--accent-fill)" stroke="none"/><path d="M12 9.5l10.5 6.5L12 22.5z" fill="#fff" stroke="none"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="var(--accent-fill)" stroke="none"/><path d="M12.5 9.5l10 6.5-10 6.5z" fill="var(--accent-fg)" stroke="none"/></symbol>
 </svg>
 
 <!-- 首次設定、登入 -->
@@ -455,7 +474,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <button class="more" id="navMore" data-act="more" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg><span>更多</span></button>
     </nav>
     <div class="foot">
-      <a class="star" href="https://github.com/MiCat-S/Mi302" target="_blank" rel="noopener" title="Mi302 在 GitHub 上，覺得好用請點個 Star" aria-label="Mi302 在 GitHub，點個 Star"><svg class="i" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub 點個 Star</span><svg class="i gold"><use href="#i-star"/></svg></a>
+      <a class="star" href="https://github.com/MiCat-S/Mi302" target="_blank" rel="noopener" title="Mi302 GitHub" aria-label="Mi302 GitHub"><svg class="i" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span><svg class="i gold"><use href="#i-star"/></svg></a>
       <button class="vercard" id="verBtn" onclick="openServer()" title="版本與更新" aria-label="版本與更新"><i class="vic" id="verIcon"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg></i><span class="vt"><b id="verTitle">版本</b><small id="verSub">讀取中…</small></span><i class="updot hidden" id="navUpd" title="有新版本"></i></button>
       <div class="footrow">
         <button class="btn ghost" id="restartSide" onclick="restartServer()" title="重新啟動 Mi302" aria-label="重新啟動 Mi302"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>重新啟動</span></button>
@@ -472,7 +491,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 概覽 -->
     <section id="tab-overview" class="page hidden" aria-labelledby="nav-overview">
       <div class="page-h">
-        <div><h1>概覽</h1><p class="sub">從 115 到播放器，每一步現在的狀態。</p></div>
+        <div><h1>概覽</h1><p class="sub">從 115 到播放器的即時管線狀態。</p></div>
         <button class="btn" onclick="loadOverview()"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button>
       </div>
       <ol class="pipe" id="pipe" aria-label="從 115 到播放器"></ol>
@@ -496,7 +515,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 媒體庫 -->
     <section id="tab-libraries" class="page hidden" aria-labelledby="nav-libraries">
       <div class="page-h">
-        <div><h1>媒體庫</h1><p class="sub">播放器首頁看到的分類，點一格可以改名稱、類型、資料夾和封面。有「国产剧」「日番」這類分類資料夾時選上層資料夾就好，會自動往下找。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描" target="_blank" rel="noopener">說明</a></p></div>
+        <div><h1>媒體庫</h1><p class="sub">管理分類、資料夾、媒體資訊與片頭片尾。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描" target="_blank" rel="noopener">說明</a></p></div>
         <div class="row wrap"><div id="scanSt" class="hint"></div><button class="btn" onclick="scanFolder()"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>掃描資料夾…</button><button class="btn" onclick="scanNow()"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>全部重新掃描</button></div>
       </div>
       <div class="seg mb16 subtabs" role="tablist" aria-label="媒體庫的項目"><button data-act="sub" data-sub="libs" role="tab" aria-selected="false">媒體庫</button><button data-act="sub" data-sub="mi" role="tab" aria-selected="false">媒體資訊</button><button data-act="sub" data-sub="intro" role="tab" aria-selected="false">片頭片尾</button><button data-act="sub" data-sub="del" role="tab" aria-selected="false">刪除影片</button><button data-act="sub" data-sub="playerr" role="tab" aria-selected="false">播放失敗</button></div>
@@ -504,7 +523,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="miCard" data-sub="mi" role="tabpanel">
         <div class="card-h"><h2>媒體資訊</h2></div>
         <div class="card-b stack">
-          <p class="hint">解析度、HDR、音軌和字幕軌，播放器靠它標出 4K、HDR，讓人選音軌和字幕。影片旁邊有 X-mediainfo.json 就直接讀，沒有的可以在這裡用 ffprobe 從 115 提取（每支要取一次直鏈、讀幾 MB）。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體資訊與探測" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint">優先讀取旁檔 X-mediainfo.json，缺少時用 ffprobe 從 115 探測解析度、HDR、音軌與字幕。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體資訊與探測" target="_blank" rel="noopener">說明</a></p>
           <div id="miStat"><p class="hint">讀取中…</p></div>
           <div class="stack sect" id="miPick">
             <h3>挑選要提取的影片</h3>
@@ -538,7 +557,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="introCard" data-sub="intro" role="tabpanel">
         <div class="card-h"><h2>片頭片尾</h2><button class="btn ghost" onclick="clearIntro()">清除…</button></div>
         <div class="card-b stack">
-          <p class="hint">套用順序：手動 &gt; 播放行為學習 &gt; 匯入標記 &gt; 線上庫。點各季的「編輯」可手動覆蓋。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/片頭片尾跳過" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint">優先序：手動 &gt; 播放學習 &gt; 匯入標記 &gt; 線上快取。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/片頭片尾跳過" target="_blank" rel="noopener">說明</a></p>
           <div id="introStat"><p class="hint">讀取中…</p></div>
           <div class="logbar"><input id="introQ" type="search" placeholder="搜尋劇名（還沒學到的劇也找得到）" oninput="soon('introQ', () => loadIntroSeasons(1))"></div>
           <div id="introList" class="list"></div>
@@ -576,7 +595,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="playErrCard" data-sub="playerr" role="tabpanel">
         <div class="card-h"><h2>播放失敗清單</h2><div class="row gap6"><button class="btn ghost sm" onclick="loadPlayErrors()">重新整理</button><button class="btn ghost sm" onclick="clearPlayErrors()">清除紀錄</button></div></div>
         <div class="card-b stack">
-          <p class="hint">記錄取 115 直鏈失敗或 strm 無效的項目，播通後自動清除；點下方統計數可直接篩選。</p>
+          <p class="hint">記錄 115 直鏈或 strm 失敗項目，播通自動清除；點擊下方指標可篩選。</p>
           <div id="peCounts"></div>
           <div class="logbar">
             <input id="peQ" type="search" placeholder="搜尋片名、劇名、路徑或 pickcode" oninput="soon('peQ', () => loadPlayErrors(1))">
@@ -592,7 +611,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 115 -->
     <section id="tab-115" class="page hidden" aria-labelledby="nav-115">
       <div class="page-h">
-        <div><h1>115 網盤</h1><p class="sub">登入 115、選擇要產生 strm 的目錄，播放時 302 到 115 直鏈。</p></div>
+        <div><h1>115 網盤</h1><p class="sub">帳號授權、strm 同步、讀取用量與網盤工具。</p></div>
       </div>
       <div class="seg mb16 subtabs" role="tablist" aria-label="115 網盤的項目"><button data-act="sub" data-sub="acct" role="tab" aria-selected="false">帳號</button><button data-act="sub" data-sub="sync" role="tab" aria-selected="false">同步</button><button data-act="sub" data-sub="usage" role="tab" aria-selected="false">讀取用量</button><button data-act="sub" data-sub="offline" role="tab" aria-selected="false">離線下載</button><button data-act="sub" data-sub="share" role="tab" aria-selected="false">轉存分享</button><button data-act="sub" data-sub="rapid" role="tab" aria-selected="false">阿里雲盤秒傳</button><button data-act="sub" data-sub="recycle" role="tab" aria-selected="false">回收站</button></div>
       <div class="card" data-sub="acct" role="tabpanel">
@@ -690,7 +709,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="usageCard" data-sub="usage" role="tabpanel">
         <div class="card-h"><h2>115 讀取用量</h2><div class="row gap6"><select id="usageDays" class="w-auto" onchange="loadUsage()"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="35">近 35 天</option></select><button class="btn sm ghost" onclick="loadUsage()">重新整理</button><button class="btn sm ghost" onclick="clearUsage()">清除歷史</button></div></div>
         <div class="card-b stack">
-          <p class="hint">統計 Mi302 各模組向 115 發出的實際請求（命中快取不計次）。「Mi302 讀取量」僅含伺服器本身探測與下載中繼資料的流量，不含播放器 302 直連看片流量。</p>
+          <p class="hint">統計各模組向 115 發出的實際請求（快取命中不計）；讀取量僅含 Mi302 自身探測與中繼資料，不含播放器 302 直連流量。</p>
           <div id="usageStat"><p class="hint">讀取中…</p></div>
           <div id="usageMods" class="list"></div>
           <div class="stack sect">
@@ -805,7 +824,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 整理 -->
     <section id="tab-tools" class="page hidden" aria-labelledby="nav-tools">
       <div class="page-h">
-        <div><h1>整理</h1><p class="sub">看 115 上的資料夾、交給 MoviePilot 整理，刪掉重複的影片和空資料夾。</p></div>
+        <div><h1>整理</h1><p class="sub">瀏覽 115 目錄、聯動 MoviePilot 整理，清理重複檔案與空資料夾。</p></div>
       </div>
       <div class="seg mb16 subtabs" role="tablist" aria-label="整理的項目"><button data-act="sub" data-sub="browse" role="tab" aria-selected="false">瀏覽 115</button><button data-act="sub" data-sub="organize" role="tab" aria-selected="false">整理 115 網盤</button><button data-act="sub" data-sub="dup" role="tab" aria-selected="false">重複和大檔案</button><button data-act="sub" data-sub="empty" role="tab" aria-selected="false">空資料夾</button></div>
       <div class="card" id="b115Card" data-sub="browse" role="tabpanel">
@@ -905,7 +924,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- MoviePilot -->
     <section id="tab-moviepilot" class="page hidden" aria-labelledby="nav-moviepilot">
       <div class="page-h">
-        <div><h1>MoviePilot</h1><p class="sub">Mi302 不自己刮削：同步產生新的 strm 後交給 MoviePilot 查影片資料，把 nfo 和海報寫到同一個資料夾，Mi302 再重新掃描。</p></div>
+        <div><h1>MoviePilot</h1><p class="sub">刮削中繼資料、補全缺集、qBittorrent 清理與 Emby 介面整合。</p></div>
       </div>
       <div class="seg mb16 subtabs" role="tablist" aria-label="MoviePilot 的項目"><button data-act="sub" data-sub="conn" role="tab" aria-selected="false">連線</button><button data-act="sub" data-sub="scrape" role="tab" aria-selected="false">刮削</button><button data-act="sub" data-sub="fill" role="tab" aria-selected="false">補全缺集</button><button data-act="sub" data-sub="qb" role="tab" aria-selected="false">qBittorrent</button><button data-act="sub" data-sub="emby" role="tab" aria-selected="false">當成 Emby</button></div>
       <div class="card" id="mpConn" data-sub="conn" role="tabpanel">
@@ -970,7 +989,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="qbConn" data-sub="qb" role="tabpanel">
         <div class="card-h"><h2>qBittorrent</h2><span id="qbPill"></span></div>
         <div class="card-b stack">
-          <p class="hint">MoviePilot 訂閱到的種子交給 qBittorrent 下載。沒人做種的種子速度一直是 0，卻佔著同時下載的名額，排在後面的輪不到。連上之後，Mi302 可以把這種種子刪掉，讓排在後面的接著開始。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#qbittorrent-沒速度的種子" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint">自動移除無速度且佔用下載名額的任務，讓排隊種子繼續下載。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/MoviePilot-整合#qbittorrent-沒速度的種子" target="_blank" rel="noopener">說明</a></p>
           <div class="fields">
             <label class="field"><span>qBittorrent 網址</span><input type="text" data-key="qbittorrent.url" placeholder="例如 http://127.0.0.1:8080"><small>WebUI 的網址</small></label>
             <label class="field"><span>WebUI 帳號</span><input type="text" data-key="qbittorrent.username" autocomplete="off"></label>
@@ -1036,7 +1055,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 日誌 -->
     <section id="tab-logs" class="page hidden" aria-labelledby="nav-logs">
       <div class="page-h">
-        <div><h1>日誌與體檢</h1><p class="sub">查看運作日誌，或一鍵檢查 115、MoviePilot、Telegram 等服務的設定與連線狀態。</p></div>
+        <div><h1>日誌與體檢</h1><p class="sub">系統日誌與各服務設定連線檢查。</p></div>
         <button class="btn" data-sub="log" onclick="downloadLog()"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>下載日誌檔</button>
       </div>
       <div class="seg mb16 subtabs" role="tablist" aria-label="日誌與體檢"><button data-act="sub" data-sub="log" role="tab" aria-selected="false">日誌</button><button data-act="sub" data-sub="diag" role="tab" aria-selected="false">配置體檢</button></div>
@@ -1059,7 +1078,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="diagCard" data-sub="diag" role="tabpanel">
         <div class="card-h"><h2>一鍵配置體檢</h2><div class="row gap6"><button class="btn sm ghost" onclick="loadDiag(false)">快速檢查</button><button class="btn sm primary" id="diagBtn" onclick="loadDiag(true)">完整連通體檢</button></div></div>
         <div class="card-b stack">
-          <p class="hint">快速檢查只看本機狀態；「完整連通體檢」會另外實測 MoviePilot 與 qBittorrent 連線。點統計數可直接篩選。</p>
+          <p class="hint">快速檢查僅讀本機狀態；完整體檢會實測 MoviePilot 與 qBittorrent 連線。點擊指標可篩選。</p>
           <div id="diagStat"><p class="hint">讀取中…</p></div>
           <div id="diagList" class="list"></div>
         </div>
@@ -1069,7 +1088,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
     <!-- 設定 -->
     <section id="tab-settings" class="page hidden" aria-labelledby="nav-settings">
       <div class="page-h">
-        <div><h1>設定</h1><p class="sub">設定都存在設定檔 <code id="cfgPath"></code>，儲存時自動寫入（舊檔留成 .bak）。直接改檔案也可以，重新整理網頁就會套用。</p></div>
+        <div><h1>設定</h1><p class="sub">設定檔 <code id="cfgPath"></code>，儲存時自動寫回並保留 .bak。</p></div>
       </div>
       <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="notify" role="tab" aria-selected="false">通知</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
       <div class="card" data-sub="general" role="tabpanel">
@@ -1117,7 +1136,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" data-sub="webdav" role="tabpanel">
         <div class="card-h"><h2>WebDAV</h2></div>
         <div class="card-b stack">
-          <p class="hint">Infuse、VidHub、Kodi 這類播放器可以用 WebDAV 直接瀏覽 115 的資料夾，播放時一樣 302 到 115 直鏈，不必產生 strm、不必掃描。只能讀，不能在播放器裡刪除、改名、上傳。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/播放與外網連線#webdav" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint">播放器透過 WebDAV 唯讀瀏覽 115 目錄並 302 直連播放，免產生 strm。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/播放與外網連線#webdav" target="_blank" rel="noopener">說明</a></p>
           <label class="switch"><input type="checkbox" data-key="webdav.enabled" onchange="davToggle(this)"><span class="track"></span><span class="lbl">開啟 WebDAV<small>切換後馬上生效，不用重新啟動</small></span></label>
           <label class="field"><span>露出哪個 115 資料夾</span>
             <div class="row gap6"><input type="text" id="davRoot" class="grow" data-key="webdav.root" placeholder="空白 = 同步任務的 115 目錄" oninput="davShow()"><button class="btn sm" onclick="davPick()">選擇…</button></div>
