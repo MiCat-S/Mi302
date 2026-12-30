@@ -122,7 +122,7 @@ textarea{resize:vertical;font-family:var(--mono);font-size:var(--fs-sm)}
 .reasons{margin:6px 0 0;padding-left:18px;color:var(--warn);font-size:var(--fs-sm);display:flex;flex-direction:column;gap:2px}.reasons li{word-break:break-all}
 .ogpart{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);padding:4px 8px;border:1px solid var(--line);border-radius:8px}
 .dupbar{position:sticky;top:0;z-index:2;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--line)}
-@media (max-width:520px){#dupSelInfo{flex-basis:100%}}  /* 窄螢幕上勾了幾個自己一行，不擠成一條 */
+@media (max-width:520px){#dupSelInfo,#purgeSel:not(:empty){flex-basis:100%}}  /* 窄螢幕上勾了幾個自己一行，不擠成一條 */
 .seg{display:inline-flex;background:var(--seg);border-radius:10px;padding:2px;gap:2px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;padding:5px 14px;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--fg);border-radius:8px;cursor:pointer;white-space:nowrap;transition:background .15s,box-shadow .15s}
 /* 窄螢幕上頁內分頁不折成兩行（會有一個孤零零掉到第二行），改成左右滑；選中的那個捲到中間 */
@@ -248,6 +248,8 @@ details.dupshow>summary::before{content:"›";display:inline-block;transition:tr
 details.dupshow[open]>summary::before{transform:rotate(90deg)}
 details.dupshow>summary::-webkit-details-marker{display:none}
 details.dupshow>.list{margin-top:10px;padding-left:14px}
+.li>label.main{cursor:pointer}
+.paths{max-height:38vh;overflow:auto;font-size:var(--fs-sm);word-break:break-all;margin:0;padding:10px 12px 10px 30px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:4px}
 details.dupshow>summary .acts{display:flex;gap:6px;flex:none;margin-left:auto}  /* 劇那一列的兩顆按鈕一起換行、靠右 */
 .qr{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap;padding:var(--gap);border:1px dashed var(--line);border-radius:10px;margin-top:var(--gap)}
 .qr img{width:180px;height:180px;background:#fff;border-radius:8px;padding:6px}
@@ -486,7 +488,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div><h1>媒體庫</h1><p class="sub">播放器首頁看到的分類，點一格可以改名稱、類型、資料夾和封面。有「国产剧」「日番」這類分類資料夾時選上層資料夾就好，會自動往下找。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描" target="_blank" rel="noopener">說明</a></p></div>
         <div class="row wrap"><div id="scanSt" class="hint"></div><button class="btn" onclick="scanFolder()"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>掃描資料夾…</button><button class="btn" onclick="scanNow()"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>全部重新掃描</button></div>
       </div>
-      <div class="seg mb16 subtabs" role="tablist" aria-label="媒體庫的項目"><button data-act="sub" data-sub="libs" role="tab" aria-selected="false">媒體庫</button><button data-act="sub" data-sub="mi" role="tab" aria-selected="false">媒體資訊</button><button data-act="sub" data-sub="intro" role="tab" aria-selected="false">片頭片尾</button></div>
+      <div class="seg mb16 subtabs" role="tablist" aria-label="媒體庫的項目"><button data-act="sub" data-sub="libs" role="tab" aria-selected="false">媒體庫</button><button data-act="sub" data-sub="mi" role="tab" aria-selected="false">媒體資訊</button><button data-act="sub" data-sub="intro" role="tab" aria-selected="false">片頭片尾</button><button data-act="sub" data-sub="del" role="tab" aria-selected="false">刪除影片</button></div>
       <div id="libs" class="libgrid" data-sub="libs" role="tabpanel"></div>
       <div class="card" id="miCard" data-sub="mi" role="tabpanel">
         <div class="card-h"><h2>媒體資訊</h2></div>
@@ -535,6 +537,22 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         </div>
       </div>
 
+      <div class="card" id="purgeCard" data-sub="del" role="tabpanel">
+        <div class="card-h"><h2>刪除影片</h2></div>
+        <div class="card-b stack">
+          <p class="hint gk">挑電影、整部劇、某一季或某幾集，連 115 上的原檔一起刪。按「刪除選取的…」會先到 115 核對，列出要刪的每一支，確認後才移到 115 回收站（在 115 可以還原），本機的 strm、刮削資料和媒體庫裡的也拿掉。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描#刪除影片" target="_blank" rel="noopener">說明</a></p>
+          <div class="js-gate gk"></div>
+          <div id="purgeJob" class="gk" aria-live="polite"></div>
+          <div class="logbar"><input id="purgeQ" type="search" placeholder="搜尋片名" aria-label="搜尋要刪的片名" oninput="soon('purgeQ', () => loadPurgeTitles(1))">
+            <select id="purgeLib" aria-label="哪個媒體庫" onchange="loadPurgeTitles(1)"><option value="">全部媒體庫</option></select>
+            <select id="purgeKind" aria-label="電影或劇集" onchange="loadPurgeTitles(1)"><option value="">電影和劇集</option><option value="Movie">只看電影</option><option value="Series">只看劇集</option></select></div>
+          <div class="row wrap dupbar"><span class="hint grow" id="purgeSel" aria-live="polite"></span>
+            <button class="btn sm" id="purgeNone" onclick="purgeClear()" disabled>全部取消勾選</button>
+            <button class="btn danger" id="purgeDel" onclick="purgePreview()" disabled><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>刪除選取的…</button></div>
+          <div id="purgeList" class="list"></div>
+          <p class="hint">刪掉的記在「115 網盤 → 回收站 → Mi302 刪掉的」。<a href="#115/recycle" data-act="deletedOf" data-source="library">看刪除紀錄</a></p>
+        </div>
+      </div>
     </section>
 
     <!-- 115 -->
@@ -720,7 +738,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
         <div class="card-h"><h2>Mi302 刪掉的</h2>
           <div class="row"><select id="dlSource" class="w-auto" aria-label="從哪裡刪的" onchange="loadDeleted(0)"><option value="">全部</option></select></div></div>
         <div class="card-b stack">
-          <p class="hint">Mi302 送進 115 回收站的都記在這裡：重複檔案、空資料夾、瀏覽 115、整理 115 網盤、整理後清掉的舊資料夾，最多留 5000 筆。要還原請到 115 的回收站找同名的。</p>
+          <p class="hint">Mi302 送進 115 回收站的都記在這裡：媒體庫的「刪除影片」、播放器、重複檔案、空資料夾、瀏覽 115、整理 115 網盤、整理後清掉的舊資料夾，最多留 5000 筆。要還原請到 115 的回收站找同名的。</p>
           <div id="dlList" class="list"></div>
         </div>
       </div>
@@ -1150,6 +1168,14 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
   <div class="card-f"><button class="btn danger ghost" id="delWhole" onclick="delWhole()">整部劇刪掉…</button><span class="hint grow" id="delInfo" aria-live="polite"></span>
     <button class="btn" onclick="delDlg.close()">取消</button><button class="btn danger solid" id="delRun" onclick="delRun()" disabled>刪除</button></div>
 </dialog>
+<dialog id="purgeDlg" class="wide" aria-labelledby="purgeTitle">
+  <div class="card-h"><h2 id="purgeTitle">刪除影片</h2></div>
+  <div class="card-b stack">
+    <div id="purgePlan" aria-live="polite"></div>
+    <p id="purgeMsg" aria-live="polite" class="notice hidden"></p>
+  </div>
+  <div class="card-f fe"><button class="btn" onclick="purgeDlg.close()">取消</button><button class="btn danger solid" id="purgeRun" onclick="purgeRun()" disabled>刪除</button></div>
+</dialog>
 <dialog id="modal" aria-labelledby="mTitle">
   <form method="dialog">
     <div class="card-b stack">
@@ -1405,7 +1431,7 @@ const PAGES = {overview: () => loadOverview(), libraries: () => loadLibs(), '115
 // 頁內分頁：頁面上方一排按鈕（data-sub），一次只顯示那一組卡片；網址是 #頁/分頁，沒指定就回到上次看的那個。
 // 值是切到那個分頁時要讀的資料（null = 頁面本身讀過了）
 const SUBS = {
-  libraries: {libs: null, mi: () => { restoreMiPrefs(); pollMI(); }, intro: () => pollIntro()},
+  libraries: {libs: null, mi: () => { restoreMiPrefs(); pollMI(); }, intro: () => pollIntro(), del: () => loadLibDelete()},
   '115': {acct: null, sync: null, offline: () => { if (!$('olFolder').value) $('olFolder').value = localGet('mi302-ol-folder'); loadOffline(1); },
     share: () => loadShare(), rapid: () => loadRapid(), recycle: () => { loadRecycle(0); loadDeleted(0); }},
   tools: {browse: () => openBrowse(), organize: () => organizeLoad(1), dup: () => loadDupes(), empty: () => loadEmpty()},
@@ -2043,6 +2069,163 @@ async function saveIntro(box, it) {
   pollIntro();
 }
 
+// ---- 刪除影片：從媒體庫挑，連 115 原檔一起移到回收站。先請伺服器到 115 核對、列出來，確認後才刪 ----
+const PURGE_PAGE = 30;
+const PURGE_KIND = {Movie: '部電影', Series: '部劇', Season: '季', Episode: '集'};
+let purgePage = 1, purgeSeq = 0, purgePlanSeq = 0, purgePlanId = null;
+const purgePicked = new Map();  // 項目 id → {kind, series, season}；換頁、換搜尋都留著。勾了整部劇就不另外記它的季和集
+const purgeOpen = new Set();    // 展開著的劇，重新讀清單後照樣展開
+async function loadLibDelete() {
+  if (!await gate115($('purgeCard'))) return;
+  purgeCount(); pollLibDelete(); loadPurgeTitles();
+}
+async function pollLibDelete() {
+  cancel('libdel');
+  let j;
+  try { j = await api('/web/api/library/delete'); } catch (e) { return pollFailed('libdel', pollLibDelete, e); }
+  const wasRunning = S.libdel?.running;
+  S.libdel = j;
+  setHtml($('purgeJob'), purgeJobHtml(j));
+  purgeCount();
+  if (j.running) { later('libdel', pollLibDelete); return; }
+  if (!wasRunning) return;
+  toast(j.error ? '刪除沒有做完，原因寫在上面' : j.stopped ? '已停止刪除' : `已刪除 ${j.deleted} 支影片（移到 115 回收站）`, j.error ? 'bad' : '');
+  loadPurgeTitles();
+}
+function purgeJobHtml(j) {
+  if (j.running) {
+    const checking = j.checked < j.total, n = checking ? j.checked : j.deleted;
+    const stop = j.stopping ? '<span class="hint">正在停止，做完手上這一批就停…</span>' : '<button class="btn sm ghost danger" data-act="stopJob" data-job="libdel">停止</button>';
+    return `<div class="row wrap mb8"><span class="pill accent"><span class="spin"></span>${checking ? '核對中' : '刪除中'}</span><span class="hint grow">${n} / ${j.total} 支</span>${stop}</div>
+      <div class="meter"><div style="width:${(j.total ? n / j.total * 100 : 0).toFixed(1)}%"></div></div>`;
+  }
+  if (!j.finished) return '';
+  const done = j.deleted ? `${j.deleted} 支影片移到 115 回收站，共 ${fmtSize(j.freed)}` : '', left = j.total - j.deleted;
+  // 出錯時不說「一支都沒刪」：可能是 115 做了、回應沒收到，照伺服器寫的請人看回收站
+  if (j.error) return `<p class="notice bad">上次刪除（${ago(j.finished)}）沒有做完${done ? `，115 已確認 ${done}` : ''}：${esc(j.error)}</p>`;
+  const rest = j.stopped && left ? done ? `；按了停止，剩下 ${left} 支沒刪` : '按了停止，一支都沒刪' : '';
+  return `<p class="notice">上次刪除（${ago(j.finished)}）：${done}${rest}。</p>`;
+}
+async function loadPurgeTitles(page) {
+  purgePage = Math.max(1, page || purgePage);
+  const box = $('purgeList'), seq = ++purgeSeq, q = $('purgeQ').value.trim();
+  const qs = new URLSearchParams({q, type: $('purgeKind').value, library: $('purgeLib').value, offset: (purgePage - 1) * PURGE_PAGE, limit: PURGE_PAGE});
+  for (const k of ['type', 'library']) if (!qs.get(k)) qs.delete(k);
+  let r;
+  try { r = await api('/web/api/library/items?' + qs); }
+  catch (e) { if (seq === purgeSeq) box.innerHTML = failHtml(e); return; }
+  if (seq !== purgeSeq) return;
+  // cookie 失效時登入狀態還在，但每一部都不能刪：和沒登入一樣，只留去登入的按鈕
+  if (NEEDS[0][0].test(r.items[0]?.reason)) return gate($('purgeCard'), NEEDS[0]);
+  fillLibSelect($('purgeLib'), r.libraries || []);
+  const pages = Math.max(1, Math.ceil(r.total / PURGE_PAGE));
+  if (purgePage > pages) return loadPurgeTitles(pages);  // 刪掉之後頁數變少
+  box.innerHTML = r.items.length ? '' : q || qs.has('type') || qs.has('library') ? emptyState('沒有符合的影片', '換個片名，或把媒體庫、電影和劇集改成全部。') : emptyState('媒體庫裡還沒有影片', '同步 115、掃描媒體庫之後，影片會列在這裡。');
+  for (const t of r.items) box.appendChild(t.type === 'Series' ? purgeSeries(t) : purgeRow(t, 'Movie', purgeTitle(t)));
+  pager(box, {page: purgePage, pages, onPage: loadPurgeTitles, total: r.total, unit: '部', always: true});
+}
+const purgeTitle = t => `<b>${esc(t.name)}</b>${t.year ? `<span class="hint">${t.year}</span>` : ''}${t.library ? `<span class="pill">${esc(t.library)}</span>` : ''}`;
+const purgeWhy = (t, tag = 'div', cls = 'sub') => t.deletable ? '' : `<${tag} class="${cls}">不能${tag === 'span' ? '整個' : ''}刪：${esc(t.reason)}</${tag}>`;  // 劇和季寫在標題那一行（span），展開了也看得到
+function purgeBox(t, kind, name, parents = {}) {
+  // 一個勾選框。上層（整部劇、整季）勾了，底下的顯示成勾著、不能單獨取消；勾上層時把底下單獨勾的拿掉
+  const b = document.createElement('input'); b.type = 'checkbox'; b.className = 'chk'; b.setAttribute('aria-label', '選取 ' + name);
+  b.purgeDraw = () => {
+    const up = purgePicked.has(parents.series) || purgePicked.has(parents.season);
+    b.checked = up || purgePicked.has(t.id); b.disabled = up || !t.deletable;
+  };
+  b.onchange = () => {
+    if (b.checked) {
+      for (const [id, p] of purgePicked) if (p.series === t.id || p.season === t.id) purgePicked.delete(id);
+      purgePicked.set(t.id, {kind, ...parents});
+    } else purgePicked.delete(t.id);
+    purgeCount();
+  };
+  b.purgeDraw();
+  return b;
+}
+function purgeRow(t, kind, title, parents) {
+  // 電影、單集的一列：點片名也能勾
+  const row = document.createElement('div'); row.className = 'li top';
+  row.innerHTML = `<label class="main"><div class="row wrap">${title}</div>${purgeWhy(t)}</label>`;
+  const b = purgeBox(t, kind, t.name, parents); b.id = 'purge-' + t.id;
+  row.firstChild.htmlFor = b.id;
+  row.prepend(b);
+  return row;
+}
+function purgeSeries(t) {
+  // 劇集的一列：勾選框是整部劇，點劇名展開每一季、每一集（展開時才讀）
+  const row = document.createElement('div'); row.className = 'li top';
+  row.innerHTML = `<div class="main"><details class="dupshow"><summary>${purgeTitle(t)}<span class="hint">${t.episodes} 集<span class="js-n"></span></span>${purgeWhy(t, 'span', 'hint')}</summary>
+    <div class="list js-seasons"><p class="hint row"><span class="spin"></span>讀取中…</p></div></details></div>`;
+  row.prepend(purgeBox(t, 'Series', t.name));
+  const det = row.querySelector('details'), box = row.querySelector('.js-seasons'), n = row.querySelector('.js-n');
+  n.purgeDraw = () => {  // 收起來時也看得到這部劇裡單獨勾了什麼
+    const text = purgeCountText([...purgePicked.values()].filter(p => p.series === t.id));
+    n.textContent = text ? `・選了 ${text}` : '';
+  };
+  n.purgeDraw();
+  det.ontoggle = async () => {
+    if (det.open) purgeOpen.add(t.id); else purgeOpen.delete(t.id);
+    if (!det.open || box.dataset.drawn) return;
+    box.dataset.drawn = '1';
+    let r;
+    try { r = await api('/web/api/library/items/' + encodeURIComponent(t.id)); }
+    catch (e) { box.innerHTML = failHtml(e); delete box.dataset.drawn; return; }  // 收起來再展開會重讀
+    box.innerHTML = r.seasons.length ? '' : '<p class="hint">媒體庫裡這部劇沒有集</p>';
+    for (const s of r.seasons) box.appendChild(purgeSeason(s, t.id, r.seasons.length === 1));
+  };
+  if (purgeOpen.has(t.id)) det.open = true;
+  return row;
+}
+function purgeSeason(s, series, open) {
+  const row = document.createElement('div'); row.className = 'li top';
+  row.innerHTML = `<div class="main"><details class="more"${open ? ' open' : ''}><summary>${esc(s.name)}（${s.episodes.length} 集）${purgeWhy(s, 'span', 'hint')}</summary><div class="in list"></div></details></div>`;
+  row.prepend(purgeBox(s, 'Season', s.name, {series}));
+  const box = row.querySelector('.in');
+  for (const e of s.episodes) {
+    const no = e.index == null ? '' : `第 ${e.index} 集`;
+    box.appendChild(purgeRow(e, 'Episode', `${no ? `<span class="hint">${no}</span>` : '<span class="pill warn">認不出集號</span>'}${e.name === no ? '' : `<span>${esc(e.name)}</span>`}`, {series, season: s.id}));
+  }
+  return row;
+}
+function purgeCountText(picked) {
+  return Object.entries(PURGE_KIND).map(([k, unit]) => [picked.filter(p => p.kind === k).length, unit]).filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join('、');
+}
+function purgeCount() {
+  const n = purgePicked.size, busy = !!S.libdel?.running;
+  $('purgeSel').textContent = n ? `選了 ${purgeCountText([...purgePicked.values()])}` : '';
+  $('purgeNone').disabled = !n; $('purgeDel').disabled = !n || busy; $('purgeDel').title = busy ? '正在刪除，等這一批做完' : '';
+  for (const el of $('purgeList').querySelectorAll('.chk, .js-n')) el.purgeDraw();
+}
+function purgeClear() { purgePicked.clear(); purgeCount(); }
+async function purgePreview() {
+  // 伺服器到 115 逐支核對要刪的，列出來讓人看過；一支對不上就整批不刪
+  const seq = ++purgePlanSeq;
+  purgePlanId = null; $('purgeRun').disabled = true; $('purgeRun').textContent = '刪除'; note($('purgeMsg'), '');
+  $('purgeTitle').textContent = `刪除 ${purgeCountText([...purgePicked.values()])}？`;
+  $('purgePlan').innerHTML = '<p class="hint row"><span class="spin"></span>到 115 核對中，還沒有刪任何東西…</p>';
+  purgeDlg.showModal();
+  let r;
+  try { r = await api('/web/api/library/delete/preview', {method: 'POST', body: JSON.stringify({ids: [...purgePicked.keys()]})}); }
+  catch (e) { if (seq === purgePlanSeq) $('purgePlan').innerHTML = failHtml(e); return; }
+  if (seq !== purgePlanSeq || !purgeDlg.open) return;
+  purgePlanId = r.preview;
+  $('purgePlan').innerHTML = `<p>這 ${r.count} 支影片（共 ${fmtSize(r.size)}）移到 115 回收站，本機的 strm、刮削資料和媒體庫裡的也拿掉。</p>
+    <ol class="paths mt10" tabindex="0" aria-label="要刪的 115 檔案">${r.paths.map(p => `<li>${esc(p)}</li>`).join('')}</ol>
+    <p class="hint mt10">在 115 的回收站可以還原，還原後做一次全量同步就會回到媒體庫；觀看紀錄會清掉，還原也不會回來。${DEL_LOG_HINT}</p>`;
+  $('purgeRun').disabled = false; $('purgeRun').textContent = `刪除 ${r.count} 支`;
+}
+async function purgeRun() {
+  if (!purgePlanId) return;
+  $('purgeRun').disabled = true;
+  try { S.libdel = await api('/web/api/library/delete', {method: 'POST', body: JSON.stringify({preview: purgePlanId})}); }
+  catch (e) { note($('purgeMsg'), e.message, 'bad'); return; }  // 清單過期、115 上有變動：關掉再按一次，重新核對
+  purgeDlg.close();
+  purgeClear();
+  S.libdel.running = true;  // 很快就做完的也要跳「已刪除」、重讀清單
+  pollLibDelete();
+}
+
 // ---- 媒體資訊 ----
 async function pollMI() {
   cancel('mi');
@@ -2124,8 +2307,8 @@ async function stopMI() {
   } catch (e) { toast(e.message, 'bad'); }
   pollMI();
 }
-function fillMiLibs(libs) {
-  const sel = $('miLib'), want = [''].concat(libs.map(l => String(l.id)));
+function fillLibSelect(sel, libs) {
+  const want = [''].concat(libs.map(l => String(l.id)));
   if (want.join(',') === Array.from(sel.options).map(o => o.value).join(',')) return;
   const cur = sel.value;
   sel.innerHTML = '<option value="">全部媒體庫</option>' + libs.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
@@ -2141,7 +2324,7 @@ async function loadMiTitles(page) {
   catch (e) { if (seq === miSeq) box.innerHTML = failHtml(e); return; }
   if (seq !== miSeq) return;
   S.miTitles = r;
-  fillMiLibs(r.libraries || []);
+  fillLibSelect($('miLib'), r.libraries || []);
   miSummary();
   const pages = Math.max(1, Math.ceil(r.total / MI_PAGE));
   if (miPage > pages) return loadMiTitles(pages);  // 換篩選後頁數變少
@@ -3745,6 +3928,7 @@ const STOPS = {
   ogcheck: ['/web/api/115/organize/check/stop', {}, '停止檢查？', '問完手上這幾個就停，問過的結果留著，沒問的下次按「問 MoviePilot 檢查」再問。', () => organizeLoad(og.page, true)],
   reo: ['/web/api/115/organize/execute/stop', {}, '停止整理？', '已經送給 MoviePilot 的這一批會做完，還沒送的不送，也不清舊資料夾。整理好的留著，重新預覽會接著做剩下的。', () => pollReorgJob()],
   ogdel: ['/web/api/115/organize/delete/stop', {}, '停止刪除？', '做完手上這一個就停，已經移到 115 回收站的留在回收站。', () => pollOgDelete()],
+  libdel: ['/web/api/library/delete/stop', {}, '停止刪除？', '做完手上這一批（最多 100 支）就停，已經移到 115 回收站的留在回收站，剩下的不刪。', () => pollLibDelete()],
   share: ['/web/api/115/share/stop', {}, '停止轉存？', '做完手上這一個分享就停；已經轉存的留在 115，沒做的不做，也不交給 MoviePilot 整理。', () => pollShare()],
   rapid: ['/web/api/115/rapid/stop', {}, '停止秒傳？', '做完手上這一支就停；秒傳好的加進「整理 115 網盤」，不交給 MoviePilot 整理，沒做的不做。', () => pollRapid()],
 };
@@ -3753,7 +3937,7 @@ ACTS.stopJob = async el => {
   if (!await ask({title, text, ok: '停止', danger: true})) return;
   let r;
   try { r = await api(url, {method: 'POST', body: JSON.stringify(body)}); } catch (e) { toast(e.message, 'bad'); return; }
-  toast(r.stopped ? '停止中，做完手上這一項就停' : '已經沒在跑了');
+  toast(r.stopped || r.stopping ? '停止中，做完手上這一項就停' : '已經沒在跑了');
   after();
 };
 ACTS.ogFind = el => { $('ogQ').value = el.dataset.name; organizeLoad(1); $('ogCard').scrollIntoView({block: 'start'}); };

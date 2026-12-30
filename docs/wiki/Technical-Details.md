@@ -142,6 +142,9 @@ The API behind the web admin page `/web`. 115 file and folder IDs have 19 digits
 | `GET, POST /web/api/setup` | Whether the first admin still has to be created; create it (only while no account exists) |
 | `GET, PUT /web/api/settings` | Read and save the web settings (written to the config file) |
 | `GET, POST /web/api/scan` | Scan progress and item counts per library; start a scan with `{"library": name}`, `{"path": path}`, or neither for everything; when no scan is running, `last` describes the previous one (scope, items processed, whether it was stopped) |
+| `GET /web/api/library/items`, `GET /web/api/library/items/{series id}` | Titles to pick for deletion: `q`, `type` (`Movie`, `Series`), `library`, `offset`, `limit`; the seasons and episodes of one series. `deletable` says whether it can be deleted, `reason` why not |
+| `POST /web/api/library/delete/preview`, `POST /web/api/library/delete` | `{"ids": [item ids]}` checks 115 and returns `preview`, `count`, `size` and `paths`; `{"preview": …}` starts deleting (only the latest preview counts, once) |
+| `GET /web/api/library/delete`, `POST /web/api/library/delete/stop` | Deletion progress; stop |
 | `GET /web/api/libraries/userdata` | How many watch-history records a library (`name`) has and for how many users (for the delete-library confirmation) |
 | `GET, POST /web/api/users`; `PUT, DELETE /web/api/users/{id}` | Users |
 | `GET /web/api/browse`, `/web/api/115/browse` | Pick a folder on the server, pick a 115 directory |

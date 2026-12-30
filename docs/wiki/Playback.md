@@ -68,7 +68,7 @@ The **Playback** card on the **Settings** tab has **Allow players to download vi
 
 ## Delete 115 originals from a player
 
-**Off by default.** Sign in to 115 using the QR code in the web admin page. Open **Settings → General → Playback** and enable **允許管理員從播放器刪除 115 原檔** (`server.allow_player_delete`). Use an administrator account in a player that supports deletion. Sign in again if the player has cached your old permissions. Regular users and API keys cannot delete media.
+**Off by default.** Sign in to 115 using the QR code in the web admin page. Open **Settings → General → Playback** and enable **允許管理員從播放器刪除 115 原檔** (`server.allow_player_delete`). Use an administrator account in a player that supports deletion. Sign in again if the player has cached your old permissions. Regular users and API keys cannot delete media. To pick and delete titles in the web admin page instead, see [Deleting titles](Library-and-Scanning#deleting-titles); it does not need this setting.
 
 - Select a movie, episode, season or series. Mi302 checks every strm against the corresponding 115 original. A missing sync record, a moved file or any mismatch cancels the entire selection. Sync and refresh the library before trying again.
 - Mi302 sends up to 100 files per batch. If a batch fails, the error reports how many files 115 has already confirmed. Check the recycle bin before retrying.

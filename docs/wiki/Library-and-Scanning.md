@@ -186,6 +186,20 @@ Once the share is mounted, click **Rescan all** on the Libraries tab.
 
 The flip side: if you really empty a folder, its old items stay. Remove the folder in the library's **Edit** dialog and click **Save and scan**, or click **Delete library** to delete the whole library.
 
+## Deleting titles
+
+**Libraries → Delete titles** (媒體庫 → 刪除影片) lets you pick titles from your libraries and delete them together with the originals on 115. Sign in to 115 with the QR code first. Only an administrator signed in to the web admin page can use it; the setting that allows deleting from a player does not affect it.
+
+1. Search by title, or filter by library, movies or series, and tick what to delete. Tick a whole series, or click its name to expand it and tick single seasons or episodes. Ticks are kept when you change page or search.
+2. Click **Delete selected…** (刪除選取的…). Mi302 checks every file on 115 and lists the path of each original, how many there are and their total size. Nothing has been deleted yet.
+3. Read the list and click **Delete N** (刪除 N 支). The server does the work, so you can close the page. Progress is shown on the same page, with a **Stop** (停止) button.
+
+- Everything is checked again right before deleting. If any file differs from the list, was moved or does not match, nothing is deleted and the page says why. Sync once, then preview again.
+- The local strm, matching metadata and library entry are removed only after the original is in the 115 recycle bin. Watch history for those titles is cleared too. A folder that is empty or only has metadata left also goes to the recycle bin.
+- Files are deleted in batches of up to 100. If you stop it or an error occurs, files already in the recycle bin stay there and the rest are kept.
+- Titles you cannot tick show the reason. Only videos Mi302 synced from 115 can be deleted here, not local videos or strm files made by other tools. If only some episodes of a series cannot be deleted, expand it and tick the others.
+- Deletions are listed under **115 Cloud → Recycle bin → Deleted by Mi302** (Mi302 刪掉的) with the source **Library** (媒體庫). To restore something, use the 115 recycle bin, then run a full sync.
+
 ## Sorting and searching Chinese titles
 
 Sorting:
