@@ -498,6 +498,7 @@ class Scanner:
 
     def _after_delete(self) -> None:
         self.db.execute("DELETE FROM user_data WHERE item_id NOT IN (SELECT id FROM items)")
+        self.db.execute("DELETE FROM user_track_prefs WHERE series_id NOT IN (SELECT id FROM items)")
         self.db.execute("DELETE FROM play_errors WHERE item_id IS NOT NULL AND item_id NOT IN (SELECT id FROM items)")
         self.media_info.prune()
         self.people.prune()

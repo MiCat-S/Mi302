@@ -57,7 +57,8 @@ def test_web_changes_are_written_to_config_file(tmp_path: Path, monkeypatch):
     c = start(path)
     h = login(c)
     libs = [{"name": "電影", "type": "movies", "paths": [str(tmp_path / "movies")]}]
-    body = {"libraries": libs, "moviepilot": {"url": "http://mp:3000/", "api_token": "tok"},
+    body = {"server": {"yield_to_playback": False, "preferred_zh_subtitle": "cht"},
+            "libraries": libs, "moviepilot": {"url": "http://mp:3000/", "api_token": "tok"},
             "p115": {"strm": {"interval": 5}}}
     assert c.put("/web/api/settings", json=body, headers=h).status_code == 200
     tasks = c.put("/p115/strm/tasks", json=[{"remote": "影視", "local": str(tmp_path / "movies/115")}], headers=h)
@@ -77,6 +78,8 @@ def test_web_changes_are_written_to_config_file(tmp_path: Path, monkeypatch):
     # 重新啟動後讀到一樣的設定
     c2 = start(path)
     assert c2.app.state.config.moviepilot.url == "http://mp:3000"
+    assert not c2.app.state.config.server.yield_to_playback
+    assert c2.app.state.config.server.preferred_zh_subtitle == "cht"
     assert [t.remote for t in c2.app.state.strm_sync.tasks] == ["/影視"]
 
     # 兩個請求同時存（兩個都寫完暫存檔才換上去）：都要成功，兩邊改的都留下。

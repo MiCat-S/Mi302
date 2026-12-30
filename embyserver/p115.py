@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, parse_qsl, unquote, urlsplit
 
@@ -22,6 +23,7 @@ import httpx
 
 from .db import Database
 from .http_util import GuardedClient, header_value
+from .usage import Usage
 from .p115_common import (  # noqa: F401  其他模組都從這裡拿 115 的錯誤類別
     LifeEventGap, ListTally, P115Busy, P115Error, P115Incomplete, P115NotFound, P115Throttled, state_ok,
 )
@@ -270,10 +272,12 @@ class P115Service:
         open_app_id: str = "",
     ):
         self.db = db
-        self.open = P115OpenClient(db, open_app_id, timeout, transport=transport)
+        self.usage = Usage(db)
+        self.open = P115OpenClient(db, open_app_id, timeout, transport=transport, usage=self.usage)
         self.breaker = Breaker(db=db, has_open=lambda: self.open.authorized)
         self.app = app
-        self._client = GuardedClient(P115Error, timeout=timeout, follow_redirects=False, transport=transport)
+        self._client = GuardedClient(P115Error, timeout=timeout, follow_redirects=False, transport=transport,
+                                     event_hooks={"request": [self.usage.request]})
         self._cache: Dict[Tuple[str, str], Tuple[str, float]] = {}
         self._cache_lock = threading.Lock()
         self._key_locks: Dict[Tuple[str, str], threading.Lock] = {}
@@ -887,8 +891,10 @@ class P115Service:
             ua = DOWNLOAD_UAS[attempt % len(DOWNLOAD_UAS)]
             try:
                 url = self.download_url(pick_code, ua)
-                resp = self._client.get(url, headers=self.file_headers(url, ua), follow_redirects=True)
+                resp = self._client.get(url, headers=self.file_headers(url, ua), follow_redirects=True,
+                                        extensions={"p115_file": True})
                 if resp.status_code == 200:
+                    self.usage.record(bytes_read=len(resp.content))
                     return resp.content
                 if resp.status_code in (405, 429):
                     self.breaker.inspect(status=resp.status_code)
@@ -1131,7 +1137,7 @@ def _parallel(jobs: Dict[str, Callable[[], object]]) -> Dict[str, object]:
     if len(jobs) <= 1:
         return {name: job() for name, job in jobs.items()}
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-        futures = {name: pool.submit(job) for name, job in jobs.items()}
+        futures = {name: pool.submit(copy_context().run, job) for name, job in jobs.items()}
         return {name: future.result() for name, future in futures.items()}
 
 

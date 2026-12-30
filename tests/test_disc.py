@@ -116,6 +116,9 @@ def test_remote_bluray_uses_full_size_title_time_and_clip_chapters(tmp_path):
     assert len(links) == len(cmds) == 1
     assert not Path(cmds[0][-1]).exists()
     assert 1 < len(prober.cdn.requests) <= 5
+    # 短連結沒有 .iso，檔頭讀完才認出是光碟，連同第一段都要算在 disc。
+    usage = app.state.usage.history(1)[0]["by_module"]
+    assert list(usage) == ["disc"] and usage["disc"]["bytes_read"] > 6 << 20
     assert all(r.headers["cookie"] == "UID=1" for r in prober.cdn.requests)
     info = load_sidecar(path)
     assert [c["StartPositionTicks"] / 1e7 for c in info["chapters"]] == [0, 210, 212]

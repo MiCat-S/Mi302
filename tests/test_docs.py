@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
+import yaml
 
 from embyserver.config import (AliyunConfig, Config, IntroOnlineConfig, LibraryConfig, MediaInfoConfig, MoviePilotConfig, P115Config,
                                P115StrmConfig, QBittorrentConfig, RedirectConfig, ServerConfig, StrmTask, TelegramConfig, UserConfig,
@@ -92,3 +93,9 @@ def test_config_reference_mentions_every_key(page):
     headings = set(HEADING_RE.findall(text))
     missing = sorted(k for k in keys if f"`{k}`" not in text and f"{k}:" not in text and k not in headings)
     assert not missing
+
+
+def test_example_includes_playback_defaults():
+    server = yaml.safe_load((ROOT / "config.example.yaml").read_text(encoding="utf-8"))["server"]
+    assert server["yield_to_playback"] is ServerConfig.yield_to_playback
+    assert server["preferred_zh_subtitle"] == ServerConfig.preferred_zh_subtitle

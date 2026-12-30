@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from collections import deque
+from contextvars import copy_context
 from typing import Callable, Iterable, List, Optional
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,8 @@ class Workers:
         self._lock = threading.Lock()
 
     def start(self, target: Callable, *args) -> threading.Thread:
-        t = threading.Thread(target=target, args=args, daemon=True, name=getattr(target, "__qualname__", None))
+        t = threading.Thread(target=copy_context().run, args=(target, *args), daemon=True,
+                             name=getattr(target, "__qualname__", None))
         with self._lock:  # 在鎖裡啟動：join 拿到的都是已經啟動的
             self._threads = [x for x in self._threads if x.is_alive()]
             t.start()

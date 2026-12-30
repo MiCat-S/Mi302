@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -13,11 +11,11 @@ from starlette.concurrency import run_in_threadpool
 import httpx
 
 from ..auth import AuthContext, require_admin
-from .. import play_errors, settings
+from .. import play_errors, settings, usage
 from ..p115 import PICKCODE_RE, P115Error
 from ..p115_open import P115OpenError
 from ..settings import SettingsError
-from ..strm_sync import FULL, INCREMENTAL
+from ..strm_sync import FULL, INCREMENTAL, library_coverage
 from .common import q, q_int, state
 from .web.common import json_body, require_sync_tasks
 
@@ -121,16 +119,7 @@ def p115_logout(request: Request, ctx: AuthContext = Depends(require_admin)):
 
 
 def _tasks_view(st) -> list:
-    # 只整理路徑字串，不碰檔案系統：媒體庫常在網路磁碟上，resolve() 會讓每次輪詢都等它
-    def norm(p: str) -> Path:
-        return Path(os.path.normpath(os.path.expanduser(str(p))))
-
-    libs = [norm(p) for lib in st.config.libraries for p in lib.paths]
-
-    def in_library(local: str) -> bool:
-        path = norm(local)
-        return any(path == lib or lib in path.parents or path in lib.parents for lib in libs)
-
+    in_library = library_coverage(st.config.libraries)
     return [
         {"remote": t.remote, "local": t.local, "in_library": in_library(t.local), "state": state_}
         for t, state_ in zip(st.strm_sync.tasks, st.strm_sync.task_states())
@@ -250,6 +239,7 @@ async def p115_strm_tasks(request: Request, ctx: AuthContext = Depends(require_a
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@usage.module("playback")
 def _redirect(request: Request, pickcode: str) -> Response:
     """不用登入就能打（strm 裡的網址，播放器不帶 token）。每個沒快取的 pickcode 都要向 115 問一次，
     所以取不到的次數有上限：亂打 pickcode 的來源先回 429，不讓它把 115 帳號打到限流（背景同步會停 45 分鐘）。"""
@@ -270,6 +260,7 @@ def _redirect(request: Request, pickcode: str) -> Response:
             st.link_guard.failed(source)
             message = play_errors.record(st.db, exc, pickcode=pickcode)
             raise HTTPException(status_code=502, detail=message)
+    st.usage.mark_playback(f"short:{pickcode}", ttl=60)
     play_errors.resolved(st.db, pickcode=pickcode)
     return RedirectResponse(url=url, status_code=302)
 

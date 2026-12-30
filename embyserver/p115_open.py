@@ -17,6 +17,7 @@ from typing import Callable, Dict, Iterator, List, Optional, Tuple
 import httpx
 
 from .db import Database
+from .usage import Usage
 from .http_util import GuardedClient, header_value
 from .p115_common import ListTally, P115NotFound, error_code, state_ok
 
@@ -93,11 +94,13 @@ def _page(body: dict) -> Tuple[List[dict], object]:
 
 
 class P115OpenClient:
-    def __init__(self, db: Database, app_id: str = "", timeout: float = 15.0, transport=None):
+    def __init__(self, db: Database, app_id: str = "", timeout: float = 15.0, transport=None, usage: Usage | None = None):
         self.db = db
         self.on_alert: Optional[Callable[[str], None]] = None
         self.default_app_id = app_id
-        self._client = GuardedClient(P115OpenError, timeout=timeout, transport=transport)
+        self.usage = usage or Usage(db)
+        self._client = GuardedClient(P115OpenError, timeout=timeout, transport=transport,
+                                     event_hooks={"request": [self.usage.request]})
         self._sessions: Dict[str, tuple[str, str]] = {}  # uid -> (app_id, verifier)
         self._refresh_lock = threading.Lock()
         self._token_lock = threading.Lock()  # 比對、寫入存著的 token：續期途中可能重新掃碼或取消授權

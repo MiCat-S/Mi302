@@ -61,6 +61,8 @@ def render(config: Config) -> str:
         _kv("  backup_keep", s.backup_keep, "每天自動備份資料庫和設定檔到 data/backups，留最新幾份；0 = 不自動備份"),
         _kv("  chinese_people", s.chinese_people, "演職人員顯示中文名（經 MoviePilot 查 TMDB 別名，沒有再問 Wikidata）"),
         _kv("  chinese_genres", s.chinese_genres, "類型顯示中文（Action → 动作），繁體換成簡體；關掉後重新掃描即還原"),
+        _kv("  yield_to_playback", s.yield_to_playback, "有人播放時暫停批次探測，播放結束後自動繼續"),
+        _kv("  preferred_zh_subtitle", s.preferred_zh_subtitle, "中文字幕偏好：auto 不干預、chs 簡體、cht 繁體、bilingual 雙語"),
         _kv("  intro_skip", s.intro_skip, "從播放行為學片頭片尾（開頭跳過一段、片尾切下一集），給播放器「跳過片頭」用"),
         _kv("  auto_mark_previous_watched", s.auto_mark_previous_watched, "停止播放時，將同一季前面的集數補標為已看（不含特典）"),
         _kv("  auto_mark_previous_ratio", s.auto_mark_previous_ratio, "播到多少比例才補標（0.1–0.95）"),

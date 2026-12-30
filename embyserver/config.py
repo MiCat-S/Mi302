@@ -198,6 +198,8 @@ class ServerConfig:
     backup_keep: int = 7  # 每天自動備份資料庫和設定檔，留最新幾份；0 = 不自動備份
     chinese_people: bool = True  # 演職人員顯示中文名（經 MoviePilot 查 TMDB 別名，沒有再問 Wikidata）
     chinese_genres: bool = True  # 類型顯示中文（Action → 动作），繁體換成簡體
+    yield_to_playback: bool = True  # 播放期間暫停批次探測
+    preferred_zh_subtitle: str = "auto"  # auto / chs / cht / bilingual
     intro_skip: bool = True  # 從播放行為學片頭片尾，給播放器「跳過片頭」用（不碰 115）
     auto_mark_previous_watched: bool = False
     auto_mark_previous_ratio: float = 0.5

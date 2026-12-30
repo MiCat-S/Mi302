@@ -196,6 +196,27 @@ keep_token 是現在這個請求的（管理員改自己的密碼不會把自己
 - 播放和 strm 一樣：用播放器自己的 User-Agent 向 115 取直鏈，302 過去（115 的直鏈綁 UA）。
 - 登入用 HTTP Basic（Mi302 的帳號密碼）。密碼雜湊算一次要約 0.1 秒，播放器每個請求都帶，驗過的記 5 分鐘。
 
+## embyserver/usage.py
+
+同一個 app 的 Cookie、開放平台與背景工作共用 app.state.usage。播放串流、開始與進度回報、帶項目或
+PlaySessionId 的 ping 會更新「使用者、主項目」的 180 秒視窗，停止回報立即移除。短連結以 pickcode 記 60 秒。
+server.yield_to_playback 預設開啟。批次在下一支影片開始前和排隊取直鏈時讓路，播放結束後繼續，
+取消批次立即喚醒，不增加失敗數。已在讀的影片和打開即探測照常進行。/web/api/mediainfo/status 的
+result.yielding 表示批次正在等播放結束。
+
+兩個 115 通道用 httpx 的請求掛鉤記實際送出的 API 次數，取直鏈同時計入 requests 和 direct_links。
+重試算新的請求，快取命中不算。ContextVar 標示來源，背景工作和同時查詢帳號的執行緒也帶著這個值。
+模組分為 playback、prober、disc、sync、webdav、tools、other。bytes_read 記 Mi302 讀到的 115 影片片段、
+中繼資料和目錄樹檔案。沒有副檔名的短連結可能要讀過檔頭才認出 ISO，因此單支探測結束時才一起歸入 disc 或 prober。
+播放器收到 302 後自行下載的流量和 ffprobe 直接讀網址的流量，Mi302 看不到。
+
+p115_usage 以伺服器本機日期和模組為主鍵。先在記憶體累計，有新紀錄且距上次寫入滿 5 秒時合併寫入，
+查用量和 stop_workers 也會寫入。每天首次寫入清掉超過 35 天的資料。
+GET /web/api/115/usage?days=7 接受 1–35，days 從今天往前排，沒有用量的日期補零，today 就是第一筆。
+每筆有 day、requests、direct_links、bytes_read、by_module，另外回傳 yield_enabled、yielding、active_playbacks。
+hourly 沿用 MediaProber.usage 的近一小時探測額度。POST /web/api/115/usage/clear 清除日帳並回傳 removed 筆數，
+不重設播放視窗和探測限額。
+
 ## embyserver/prober.py
 
 用 ffprobe 探測 strm 指向的影片，寫出 X-mediainfo.json 並存進資料庫。
@@ -691,6 +712,7 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 
 網頁管理介面 /web 和它用的管理 API，照分頁分成幾個檔案，這裡組成一個 router 給 app 用。
 
+- diagnostics：設定體檢、115 用量與清除按劇選軌記憶
 - setup：網頁本身、首次設定、設定、使用者、選資料夾、API 金鑰、日誌、備份、中文化
 - scan：媒體庫掃描、批量新增媒體庫的建議
 - library：依片名、媒體庫和類別查詢，預覽和刪除 115 影片
@@ -701,6 +723,17 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 - play_errors：播放失敗清單、忽略、重試與清除
 - p115：瀏覽 115、回收站、重複檔案、媒體資訊、漏同步提醒
 - server：版本、檢查更新、更新、重新啟動
+
+## embyserver/diagnostics.py、routes/web/diagnostics.py
+
+這組管理 API 都需要管理員登入。GET /web/api/diagnostics 只讀本機設定、登入和熔斷狀態、同步提醒、
+ffprobe 路徑、通知與片頭片尾庫的錯誤、代理格式及 socksio 相依套件、未忽略的播放失敗。
+已設定的 MoviePilot 和 qBittorrent 會標明尚未測試連線。POST /web/api/diagnostics/check 另外同時測試這兩個服務，
+各等最多 8 秒。MoviePilot 查 reachable 與整理助手即時狀態，qBittorrent 用唯讀連線測試確認登入和版本，
+不執行種子清理。兩種模式都不向 115 驗證登入，也不傳送 Telegram 訊息。
+
+回傳 checked_at（Unix 秒）、online_probed、summary（ok、warn、error、off 各幾項）和 items。
+每項含 id、name、status、summary、detail、action_href、action_label，文字交給 logs.redact 遮掉憑證。
 
 ## embyserver/routes/web/library.py
 
@@ -749,6 +782,18 @@ MediaSources[].ItemId 則是該檔案的媒體庫編號。從卡片播放未指�
 /Items 和 /Shows/{series_id}/Episodes 明確指定 Ids 才列出副本。劇和季的集數、未看集數、接著看、續播、
 整季或整劇標為看過、補標前集與 MoviePilot 缺集檢查只用主項目。probe_select 按實體檔案排探測工作，
 /web/api/mediainfo/titles 的 movies、episodes 是待探測的電影檔和單集檔數，同一集的兩支檔案都缺資料時需探測兩次。
+
+## embyserver/tracks.py
+
+PlaybackInfo 和播放開始、進度、停止回報，只有帶入有效 AudioStreamIndex 或 SubtitleStreamIndex 時才更新
+user_track_prefs。每位使用者每部劇一筆，只改這次選過的項目。依 MediaSourceId 找該版本，未指定時用排序第一的版本。
+記錄語言、標題、編碼、字幕是否外掛與簡繁雙語標記，下一集即使軌號不同也能選。SubtitleStreamIndex=-1 代表關閉字幕，
+下次不給 DefaultSubtitleStreamIndex，並取消所有字幕的 IsDefault。刪除帳號或掃描移除整部劇時一併清理記憶。
+
+媒體資訊只在回傳給播放器的副本套用偏好，沒有匹配的音軌沿用 default_audio_index。電影和未記住字幕的劇集
+依 server.preferred_zh_subtitle 選擇，auto 沿用原值，chs、cht、bilingual 分別偏好簡體、繁體和雙語。
+詳情和 PlaybackInfo 會納入當前版本的外掛字幕，列表沿用不列資料夾的做法，Prefetch 依使用者批次讀取整頁的劇集偏好。
+POST /web/api/tracks/clear 清除全部使用者的按劇記憶，回傳 removed 筆數。
 
 ## embyserver/subtitles.py
 

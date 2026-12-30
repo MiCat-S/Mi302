@@ -75,6 +75,7 @@ def _dto(request: Request, ctx: AuthContext, row, full: bool = False, prefetch: 
         intro=st.intro,
         with_chapters="chapters" in fields,
         can_download=st.config.server.allow_download,
+        preferred_zh_subtitle=st.config.server.preferred_zh_subtitle,
         can_delete=can_delete,
         prefetch=prefetch,
     )

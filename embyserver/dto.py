@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import subtitles, versions
+from . import subtitles, tracks, versions
 from .db import Database
 from .mediainfo import MARKERS, default_audio_index, primary_video
 
@@ -84,6 +84,7 @@ class Prefetch:
         # 要 People、MediaSources、Chapters 時才查（load_extras）；None = 沒查，照舊逐項查
         self.people: Optional[Dict[int, List[sqlite3.Row]]] = None
         self.media: Optional[Dict[int, List[MediaFile]]] = None
+        self.track_prefs: Dict[int, sqlite3.Row] = {}
         self._intro: Optional[tuple] = None
 
     def load_extras(self, db: Database, rows: List[sqlite3.Row], people: bool = False, media: bool = False,
@@ -99,6 +100,10 @@ class Prefetch:
                 self.people.setdefault(r["item_id"], []).append(r)
         if media or intro:
             self.media = media_files(db, rows)
+        if media and self.user_id:
+            ids = {r["series_id"] for r in rows if r["type"] == "Episode" and r["series_id"]}
+            self.track_prefs = {r["series_id"]: r for r in self.select(
+                db, "SELECT * FROM user_track_prefs WHERE user_id=? AND series_id IN ({})", sorted(ids), (self.user_id,))}
         if intro:
             seasons = sorted({r["season_id"] for r in rows if r["type"] == "Episode" and r["season_id"]})
             obs: Dict[int, List[sqlite3.Row]] = {sid: [] for sid in seasons}
@@ -298,7 +303,7 @@ def media_source_dto(
     }
     if info:
         src = info["source"]
-        ms["MediaStreams"] = subtitles.internal(info)
+        ms["MediaStreams"] = [dict(s) for s in subtitles.internal(info)]
         if src.get("Container"):
             ms["Container"] = src["Container"]
         if src.get("IsoType"):
@@ -344,6 +349,7 @@ def item_dto(
     can_download: bool = True,
     prefetch: Optional[Prefetch] = None,
     can_delete: bool = False,
+    preferred_zh_subtitle: str = "auto",
 ) -> Dict[str, Any]:
     """一個項目的 BaseItemDto。欄位照區塊組：基本資料 → 圖片 → 所屬的劇／季 → 資料夾 → 使用者資料 → 演職人員 → 媒體資訊。
 
@@ -366,7 +372,8 @@ def item_dto(
         dto["People"] = people.for_item(item, prefetch.people if prefetch else None)
 
     if (with_media_sources or with_chapters) and t in VIDEO_TYPES:
-        _media_fields(db, dto, item, token, with_media_sources, resolve_remote, intro, prefetch)
+        _media_fields(db, dto, item, token, with_media_sources, resolve_remote, intro, prefetch,
+                      user_id, preferred_zh_subtitle)
     return {k: v for k, v in dto.items() if v is not None}
 
 
@@ -470,7 +477,7 @@ def _folder_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, prefetc
 
 
 def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: Optional[str], with_media_sources: bool,
-                  resolve_remote, intro, prefetch: Optional[Prefetch] = None) -> None:
+                  resolve_remote, intro, prefetch: Optional[Prefetch], user_id, preferred_zh_subtitle) -> None:
     """影片的 MediaSources、媒體流、解析度和章節（含學到的片頭片尾標記）。"""
     groups = prefetch.media if prefetch and prefetch.media is not None else media_files(db, [item])
     files = groups[item["id"]]
@@ -479,6 +486,9 @@ def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: O
         dto.update(Container="iso", VideoType="Iso", IsoType=info["source"]["IsoType"])
     if with_media_sources:
         sources = media_sources(item, files, resolve_remote, token, external=prefetch is None)
+        pref = prefetch.track_prefs.get(item["series_id"]) if prefetch else tracks.preference(db, user_id, item)
+        for source in sources:
+            tracks.apply_preferences(source, pref, preferred_zh_subtitle)
         dto["MediaSources"] = sources
         dto["MediaStreams"] = sources[0]["MediaStreams"]
         dto["HasSubtitles"] = any(s.get("Type") == "Subtitle" for ms in sources for s in ms["MediaStreams"])

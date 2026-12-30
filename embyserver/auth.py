@@ -209,6 +209,7 @@ class AuthService:
                 raise ValueError("至少要保留一個管理員")
             conn.execute("DELETE FROM tokens WHERE user_id=?", (user["id"],))
             conn.execute("DELETE FROM user_data WHERE user_id=?", (user["id"],))
+            conn.execute("DELETE FROM user_track_prefs WHERE user_id=?", (user["id"],))
             conn.execute("DELETE FROM users WHERE id=?", (user["id"],))
 
     @staticmethod

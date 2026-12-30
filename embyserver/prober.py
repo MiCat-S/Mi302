@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from . import disc
+from .usage import ProbeUsage
 from .config import Config, MediaInfoConfig
 from .db import Database
 from .mediainfo import MediaInfoStore, build_sidecar, parse_sidecar, sidecar_path, write_sidecar
@@ -69,6 +70,7 @@ class ProbeResult:
     started: float = 0.0
     finished: float = 0.0
     running: bool = False
+    yielding: bool = False  # 有人播放，批次等播放結束再繼續
     total: int = 0
     done: int = 0
     failed: int = 0
@@ -91,8 +93,9 @@ def _clean_error(stderr: bytes, url: str, shown: str = "") -> str:
 class _Remote:
     """用一條連線、一段一段讀網路上的檔案（HTTP Range）。記下檔案大小、類型、伺服器有沒有照 Range 回。"""
 
-    def __init__(self, client: httpx.Client, url: str, headers: dict, p115: P115Service):
+    def __init__(self, client: httpx.Client, url: str, headers: dict, p115: P115Service, counts: ProbeUsage):
         self.client, self.url, self.headers, self.p115 = client, url, headers, p115
+        self.counts = counts
         self.total: Optional[int] = None
         self.ranged = True
         self.content_type = ""
@@ -120,6 +123,7 @@ class _Remote:
                         return b""
                 buf = bytearray()
                 for chunk in resp.iter_bytes():
+                    self.counts.bytes_read += len(chunk)
                     buf += chunk
                     if len(buf) >= want:
                         break
@@ -313,13 +317,23 @@ class MediaProber:
         """設定改了：在等取直鏈間隔或每小時上限的，馬上照新設定重新算。"""
         self._wake.set()
 
+    def _yield_playback(self) -> None:
+        # 只有整批要等。不要拿著取直鏈的鎖等，以免打開即探測也被擋住。
+        while self.config.server.yield_to_playback and self.p115.usage.is_playback_active():
+            self.result.yielding = True
+            if self._cancel.wait(0.5):  # 關機時 stop() 也會取消這一批
+                raise ProbeCancelled()
+        self.result.yielding = False
+
     def _wait_turn(self, cancel: Optional[threading.Event] = None) -> None:
         """向 115 取直鏈前排隊：全域間隔，加上每小時上限（到了就等最舊的那次滿一小時）。
 
         等的時候每分鐘醒來看一次；設定改了（wake）馬上重算，cancel 被設了就放棄（ProbeCancelled）。
         """
-        with self._pace:
-            while True:
+        while True:
+            if cancel is self._cancel:
+                self._yield_playback()
+            with self._pace:
                 if cancel is not None and cancel.is_set():
                     self.waiting_until = 0.0
                     raise ProbeCancelled()
@@ -337,12 +351,12 @@ class MediaProber:
                 if wait > 0:
                     self.sleep(min(wait, interval))
                     continue
-                break
-            self.waiting_until = 0.0
-            self._last = self.clock()
-            self._fetches.append(self._last)
+                self.waiting_until = 0.0
+                self._last = self.clock()
+                self._fetches.append(self._last)
+                return
 
-    def _source(self, path: Path, cancel: Optional[threading.Event] = None) -> Tuple[str, Optional[str], str]:
+    def _source(self, path: Path, counts: ProbeUsage, cancel: Optional[threading.Event]) -> Tuple[str, Optional[str], str]:
         """要給 ffprobe 讀的位置、UA，以及用來判斷容器格式的檔名。"""
         if path.suffix.lower() != ".strm":
             return str(path), None, str(path)
@@ -360,6 +374,7 @@ class MediaProber:
             if not self.p115.logged_in:
                 raise ProbeAbort("尚未登入 115，115 的 strm 沒辦法探測")
             self.p115.breaker.check()
+            counts.module = "disc" if Path(hint).suffix.lower() == ".iso" else "prober"
             cached = self.p115.cached_download_url(pickcode, PLAIN_UA)
             if cached:
                 return cached, PLAIN_UA, hint  # 剛播過、直鏈還在快取裡：不向 115 要，不占間隔和每小時名額
@@ -402,19 +417,21 @@ class MediaProber:
 
         return disc.probe(reader, sample)
 
-    def _probe_remote(self, exe: str, url: str, ua: str, hint: str) -> dict:
+    def _probe_remote(self, exe: str, url: str, ua: str, hint: str, counts: ProbeUsage) -> dict:
         """網路上的影片：Mi302 用一條連線讀需要的幾段，寫進稀疏暫存檔給 ffprobe 讀
         （見 docs/modules.md 的「embyserver/prober.py」）。"""
         headers = self.p115.file_headers(url, ua)  # 取直鏈的 UA；115 的網域再帶 cookie
         timeout = httpx.Timeout(max(10.0, float(self.cfg.timeout or 60)), connect=15.0)
         with httpx.Client(timeout=timeout, follow_redirects=True, transport=self.http_transport) as client:
-            remote = _Remote(client, url, headers, self.p115)
+            remote = _Remote(client, url, headers, self.p115, counts)
             head = remote.read(0, HEAD_BYTES - 1)
             problem = _not_media(head, remote.content_type)
             if problem:
                 raise RuntimeError(problem)
             total = remote.total
             if Path(hint).suffix.lower() == ".iso" or disc.is_disc(head):
+                if counts.module:
+                    counts.module = "disc"
                 if not remote.ranged or not total:
                     raise disc.DiscError("探測 ISO 需要伺服器支援分段讀取並回傳檔案大小")
 
@@ -449,18 +466,19 @@ class MediaProber:
         exe = self.available()
         if not exe:
             raise ProbeAbort("找不到 ffprobe，請先安裝 ffmpeg")
-        url, ua, hint = self._source(path, cancel)
-        if url.startswith(("http://", "https://")):
-            probe = self._probe_remote(exe, url, ua or PLAIN_UA, hint)
-        elif Path(url).suffix.lower() == ".iso":
-            with open(url, "rb") as image:
-                def read(start: int, count: int) -> bytes:
-                    image.seek(start)
-                    return image.read(count)
+        with self.p115.usage.probe() as counts:
+            url, ua, hint = self._source(path, counts, cancel)
+            if url.startswith(("http://", "https://")):
+                probe = self._probe_remote(exe, url, ua or PLAIN_UA, hint, counts)
+            elif Path(url).suffix.lower() == ".iso":
+                with open(url, "rb") as image:
+                    def read(start: int, count: int) -> bytes:
+                        image.seek(start)
+                        return image.read(count)
 
-                probe = self._probe_disc(exe, disc.Reader(read, os.fstat(image.fileno()).st_size))
-        else:
-            probe = self._ffprobe(exe, url, None)
+                    probe = self._probe_disc(exe, disc.Reader(read, os.fstat(image.fileno()).st_size))
+            else:
+                probe = self._ffprobe(exe, url, None)
         sidecar = build_sidecar(probe, hint)
         info = parse_sidecar(sidecar)
         mtime = 0.0
@@ -525,7 +543,7 @@ class MediaProber:
         finally:
             with self._batch_lock:
                 self._pending.clear()
-            r.running = r.stopping = False
+            r.running = r.stopping = r.yielding = False
             r.current = ""
             r.finished = time.time()
             self._lock.release()
@@ -539,6 +557,7 @@ class MediaProber:
             return
         r.current = path.name
         try:
+            self._yield_playback()
             if not self._needs(path):
                 raise ProbeSkip("已經有媒體資訊")  # 排隊的時候被打開即探測做掉、或旁邊放了 json
             self.probe_one(path, self._cancel)

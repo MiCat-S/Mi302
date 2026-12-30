@@ -24,7 +24,7 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from . import logs, subtitles
+from . import logs, subtitles, usage
 from .config import P115StrmConfig, StrmTask
 from .db import Database
 from .filetypes import LIBRARY_VIDEO_EXTS, METADATA_EXTS, VIDEO_EXTS
@@ -168,6 +168,20 @@ def strm_content(cfg: P115StrmConfig, pickcode: str, file_name: str, base_url: O
     if cfg.include_name:
         url += f"?/{quote(file_name)}"
     return url
+
+
+def library_coverage(libraries) -> Callable[[str], bool]:
+    # 只整理路徑字串，不碰檔案系統：媒體庫常在網路磁碟上，resolve() 會讓每次輪詢都等它
+    def norm(p: str) -> Path:
+        return Path(os.path.normpath(os.path.expanduser(str(p))))
+
+    libs = [norm(p) for lib in libraries for p in lib.paths]
+
+    def in_library(local: str) -> bool:
+        path = norm(local)
+        return any(path == lib or lib in path.parents or path in lib.parents for lib in libs)
+
+    return in_library
 
 
 def task_key(task: StrmTask) -> str:
@@ -953,6 +967,7 @@ class StrmSync:
         return {**cached, "ignored_count": sum(item["ignored"] for item in items),
                 "items": [item for item in items if show_ignored or not item["ignored"]]}
 
+    @usage.module("sync")
     def check_missed(self) -> None:
         """只看各任務上一層。查詢失敗留著上次的結果，不能把沒查到當成沒有。"""
         roots = {remote_root(t) for t in self.tasks}
@@ -997,6 +1012,7 @@ class StrmSync:
         self._latest = None
         return True
 
+    @usage.module("sync")
     def _run_started(self, mode: str, confirmed: Optional[HeldDeletes] = None,
                      targets: Optional[Dict[str, Set[str]]] = None) -> SyncResult:
         """confirmed：使用者確認要刪的清單，只全量同步那一個任務。"""
@@ -2063,6 +2079,7 @@ class StrmSync:
             size = 0
             with open(tmp, "wb") as f:
                 for chunk in resp.iter_bytes():
+                    self.p115.usage.record("sync", bytes_read=len(chunk))
                     size += len(chunk)
                     if size > METADATA_MAX_BYTES:
                         raise P115Error(f"內容超過 {METADATA_MAX_BYTES >> 20} MB，不像中繼資料，不下載")

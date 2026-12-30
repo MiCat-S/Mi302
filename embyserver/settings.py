@@ -49,6 +49,7 @@ TASKS_META_KEY = "p115_strm_tasks"
 # 網頁可修改的欄位；port、host、data_dir 牽涉啟動方式，不開放在網頁改
 SERVER_FIELDS = (
     "name", "public_users", "log_level", "backup_keep", "chinese_people", "chinese_genres", "intro_skip", "allow_download",
+    "yield_to_playback", "preferred_zh_subtitle",
     "auto_mark_previous_watched", "auto_mark_previous_ratio",
     "allow_player_delete", "update_check", "update_proxy", "update_github_proxy",
 )
@@ -203,6 +204,23 @@ def _check_ratio(server) -> None:
         raise SettingsError("自動補標已看的播放比例要在 0.1 到 0.95 之間")
 
 
+def _check_subtitle(server) -> None:
+    if server.preferred_zh_subtitle not in ("auto", "chs", "cht", "bilingual"):
+        raise SettingsError("中文字幕偏好只能是 auto、chs、cht 或 bilingual")
+
+
+def _apply_server(server, values: dict) -> None:
+    _set_fields(server, SERVER_FIELDS, values)
+    server.log_level = "debug" if str(server.log_level).lower() == "debug" else "info"
+    server.backup_keep = max(0, min(server.backup_keep, 90))
+    _check_ratio(server)
+    _check_subtitle(server)
+    bad = _bad_proxies(server)
+    if bad:
+        _, label, how = bad[0]
+        raise SettingsError(label + how)
+
+
 def apply_settings(config: Config, raw: dict) -> None:
     """把網頁設定就地套用到 config；raw 可以只包含部分區塊。"""
     raw = raw or {}
@@ -211,14 +229,7 @@ def apply_settings(config: Config, raw: dict) -> None:
     if "libraries" in raw:
         config.libraries[:] = _libraries(raw["libraries"])
     if "server" in raw:
-        _set_fields(config.server, SERVER_FIELDS, _section(raw, "server"))
-        config.server.log_level = "debug" if str(config.server.log_level).lower() == "debug" else "info"
-        config.server.backup_keep = max(0, min(config.server.backup_keep, 90))
-        _check_ratio(config.server)
-        bad = _bad_proxies(config.server)
-        if bad:
-            _, label, how = bad[0]
-            raise SettingsError(label + how)
+        _apply_server(config.server, _section(raw, "server"))
     for name in SECRET_FIELDS:
         if name in raw:
             apply_service(name, getattr(config, name), _section(raw, name))
@@ -390,6 +401,15 @@ def check_loaded(config: Config) -> List[str]:
             config.problems.append(str(exc))
         config.server.auto_mark_previous_watched = False
         config.server.auto_mark_previous_ratio = ServerConfig.auto_mark_previous_ratio
+    for key in ("yield_to_playback", "preferred_zh_subtitle"):
+        try:
+            _set_fields(config.server, (key,), vars(config.server))
+            if key == "preferred_zh_subtitle":
+                _check_subtitle(config.server)
+        except SettingsError as exc:
+            if str(exc) not in config.problems:
+                config.problems.append(str(exc))
+            setattr(config.server, key, getattr(ServerConfig, key))
     for name in SECRET_FIELDS:
         obj = getattr(config, name)
         try:

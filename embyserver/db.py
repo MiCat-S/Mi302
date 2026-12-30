@@ -124,6 +124,20 @@ CREATE TABLE IF NOT EXISTS user_data (
 );
 CREATE INDEX IF NOT EXISTS idx_user_data_item ON user_data(item_id);
 
+CREATE TABLE IF NOT EXISTS p115_usage (
+    day TEXT NOT NULL, module TEXT NOT NULL,
+    requests INTEGER NOT NULL, direct_links INTEGER NOT NULL, bytes_read INTEGER NOT NULL,
+    PRIMARY KEY(day, module)
+);
+
+CREATE TABLE IF NOT EXISTS user_track_prefs (
+    user_id TEXT NOT NULL, series_id INTEGER NOT NULL,
+    audio_lang TEXT, audio_title TEXT, audio_codec TEXT,
+    sub_lang TEXT, sub_title TEXT, sub_codec TEXT, sub_external INTEGER,
+    sub_off INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
+    PRIMARY KEY(user_id, series_id)
+);
+
 -- 115 同步產生的本機檔案：115 的檔案／資料夾 id → 任務本機資料夾底下的相對路徑。
 -- 生活事件只給 id，靠這張表找到移動、改名、刪除前的本機位置。
 CREATE TABLE IF NOT EXISTS p115_index (

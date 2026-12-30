@@ -343,13 +343,13 @@ class MoviePilot:
 
     # ---------------- Mi302 整理助手外掛 ----------------
 
-    def rename_plugin_ready(self) -> bool:
+    def rename_plugin_ready(self, *, refresh: bool = False) -> bool:
         """MoviePilot 裝好、啟用了 Mi302 整理助手外掛，而且設定裡沒關掉；5 分鐘內問過就不再問。"""
         if not self.cfg.rename_plugin:
             self.plugin_problems = []
             return False
         now = time.time()
-        if now - self._plugin_checked[0] < 300:
+        if not refresh and now - self._plugin_checked[0] < 300:
             return self._plugin_checked[1]
         try:
             res = self._request("GET", PLUGIN_API + "/status", timeout=10)

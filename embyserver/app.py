@@ -37,7 +37,7 @@ from .ratelimit import FailureLimiter
 from .redirect import Redirector
 from .routes import dav, items, p115, playback, system, web
 from .routes.common import SafeJSONResponse
-from . import logs, settings
+from . import logs, settings, usage
 from .scanner import Scanner
 from .share115 import ShareTransfer
 from .strm_sync import FULL, StrmSync
@@ -102,7 +102,9 @@ async def _normalize_path(request: Request, call_next):
             lower = lower.rstrip("/")
     request.scope["path"] = lower
     started = time.monotonic()
-    response = await call_next(request)
+    module = "tools" if lower.startswith(("/web/api/", "/p115/")) else "other"
+    with usage.module("webdav" if lower == "/dav" or lower.startswith("/dav/") else module):
+        response = await call_next(request)
     if access_log.isEnabledFor(logging.DEBUG) and not _quiet(lower):
         query = request.scope.get("query_string", b"").decode("latin-1")
         access_log.debug(
@@ -124,6 +126,7 @@ def stop_workers(app: FastAPI) -> None:
     stop_all([st.share, st.rapid, st.organizer, st.empty_dirs, st.reorganizer, st.dupes, st.strm_sync, st.moviepilot,
               st.person_names, st.prober, st.scanner, st.backup, st.updater, st.qbittorrent, st.intro.online.queue,
               st.notify.queue])
+    st.usage.flush()
 
 
 def close_app(app: FastAPI) -> None:
@@ -180,6 +183,7 @@ def create_app(config: Config, db_path: Optional[str] = None, scan_on_start: boo
     app.state.p115 = P115Service(
         db, config.p115.cookies, config.p115.app, config.p115.timeout, open_app_id=config.p115.open_app_id
     )
+    app.state.usage = app.state.p115.usage
     app.state.notify = Telegram(db, config)
     app.state.p115.breaker.on_alert = app.state.notify.alert
     app.state.p115.open.on_alert = app.state.notify.alert

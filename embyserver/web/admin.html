@@ -583,7 +583,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="page-h">
         <div><h1>115 網盤</h1><p class="sub">登入 115、選擇要產生 strm 的目錄，播放時 302 到 115 直鏈。</p></div>
       </div>
-      <div class="seg mb16 subtabs" role="tablist" aria-label="115 網盤的項目"><button data-act="sub" data-sub="acct" role="tab" aria-selected="false">帳號</button><button data-act="sub" data-sub="sync" role="tab" aria-selected="false">同步</button><button data-act="sub" data-sub="offline" role="tab" aria-selected="false">離線下載</button><button data-act="sub" data-sub="share" role="tab" aria-selected="false">轉存分享</button><button data-act="sub" data-sub="rapid" role="tab" aria-selected="false">阿里雲盤秒傳</button><button data-act="sub" data-sub="recycle" role="tab" aria-selected="false">回收站</button></div>
+      <div class="seg mb16 subtabs" role="tablist" aria-label="115 網盤的項目"><button data-act="sub" data-sub="acct" role="tab" aria-selected="false">帳號</button><button data-act="sub" data-sub="sync" role="tab" aria-selected="false">同步</button><button data-act="sub" data-sub="usage" role="tab" aria-selected="false">讀取用量</button><button data-act="sub" data-sub="offline" role="tab" aria-selected="false">離線下載</button><button data-act="sub" data-sub="share" role="tab" aria-selected="false">轉存分享</button><button data-act="sub" data-sub="rapid" role="tab" aria-selected="false">阿里雲盤秒傳</button><button data-act="sub" data-sub="recycle" role="tab" aria-selected="false">回收站</button></div>
       <div class="card" data-sub="acct" role="tabpanel">
         <div class="card-h"><h2>帳號</h2>
           <div class="row"><button class="btn sm ghost" onclick="load115(true)"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button></div></div>
@@ -673,6 +673,19 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <label class="switch"><input type="checkbox" data-key="p115.strm.include_name" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">strm 網址後附上原檔名<small>方便人工辨識，伺服器會忽略這一段；儲存後現有的 strm 會一起改</small></span></label>
         </div>
         <div class="card-f"><button class="btn primary" onclick="saveFields($('syncOpts'))">儲存同步選項</button><span class="hint t-warn js-dirty" aria-live="polite"></span></div>
+      </div>
+
+      <div class="card" id="usageCard" data-sub="usage" role="tabpanel">
+        <div class="card-h"><h2>115 讀取用量</h2><div class="row gap6"><select id="usageDays" onchange="loadUsage()"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="35">近 35 天</option></select><button class="btn sm ghost" onclick="loadUsage()">重新整理</button><button class="btn sm ghost" onclick="clearUsage()">清除歷史</button></div></div>
+        <div class="card-b stack">
+          <p class="hint">集中記錄 Mi302 各模組向 115 發出的實際請求（命中快取不計次）。「Mi302 讀取量」僅統計 Mi302 本身向 115 讀取或下載的資料量（媒體資訊探測、ISO 讀取、下載 nfo／海報／字幕）；播放器走 302 直連看片的流量不經過這台機器，不會算在裡面。</p>
+          <div id="usageStat"><p class="hint">讀取中…</p></div>
+          <div id="usageMods" class="list"></div>
+          <div class="stack sect">
+            <h3>每日用量</h3>
+            <div id="usageList" class="list"></div>
+          </div>
+        </div>
       </div>
 
       <div class="card" id="olCard" data-sub="offline" role="tabpanel">
@@ -1037,7 +1050,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="page-h">
         <div><h1>設定</h1><p class="sub">設定都存在設定檔 <code id="cfgPath"></code>，儲存時自動寫入（舊檔留成 .bak）。直接改檔案也可以，重新整理網頁就會套用。</p></div>
       </div>
-      <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="notify" role="tab" aria-selected="false">通知</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
+      <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="notify" role="tab" aria-selected="false">通知</button><button data-act="sub" data-sub="diag" role="tab" aria-selected="false">配置體檢</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
       <div class="card" data-sub="general" role="tabpanel">
         <div class="card-h"><h2>伺服器</h2></div>
         <div class="card-b stack">
@@ -1054,6 +1067,11 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <label class="switch"><input type="checkbox" data-key="server.allow_player_delete" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">允許管理員從播放器刪除 115 原檔<small>預設關閉。在播放器刪除電影、單集、整季或整部劇時，115 上的原檔移到回收站（可以在 115 還原），本機的 strm、刮削資料和媒體庫裡的項目一起拿掉。開啟後，播放器裡沒出現刪除的話，重新登入一次。需要掃碼登入 115。</small></span></label>
           <label class="switch"><input type="checkbox" data-key="server.auto_mark_previous_watched" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">看完一集自動將前面集數標成已看<small>預設關閉。停止播放劇集並達到下方比例時，自動把同一季前面還沒標已看的集數補標為已看（不含特別篇）</small></span></label>
           <label class="field maxw280"><span>補標進度比例</span><input type="number" step="0.05" min="0.1" max="0.95" data-key="server.auto_mark_previous_ratio"><small>0.1–0.95，預設 0.5（播超過一半才補標）</small></label>
+          <label class="switch"><input type="checkbox" data-key="server.yield_to_playback" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">有人正在播放時後台探測暫停讓路<small>預設開啟。偵測到播放器正在看片時，批次探測自動暫停讓路，避免和播放搶 115 連線和配額</small></span></label>
+          <div class="row wrap gap6">
+            <label class="field maxw280 grow"><span>中文字幕預設偏好</span><select data-key="server.preferred_zh_subtitle"><option value="auto">自動（不干預，照檔案預設）</option><option value="chs">優先簡體中文</option><option value="cht">優先繁體中文</option><option value="bilingual">優先雙語／中英字幕</option></select><small>電影與沒有單獨記憶的劇集會依此挑選預設字幕；劇集切換過音軌或字幕後會按使用者記住，後續集自動沿用</small></label>
+            <button class="btn sm ghost" onclick="clearTracks()">清除按劇記憶的選軌</button>
+          </div>
         </div>
       </div>
       <div class="card" id="notifyCard" data-sub="notify" role="tabpanel">
@@ -1075,6 +1093,14 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
             <label class="switch"><input type="checkbox" data-key="telegram.added_favorites_only" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">劇集只通知收藏的劇<small>勾選後只有任一使用者收藏的劇會發新集通知（不影響電影）</small></span></label>
             <label class="switch"><input type="checkbox" data-key="telegram.notify_sync_summary" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">同步摘要<small>每次 115 同步有新增檔案或錯誤時發送一則數量摘要</small></span></label>
           </div>
+        </div>
+      </div>
+      <div class="card" id="diagCard" data-sub="diag" role="tabpanel">
+        <div class="card-h"><h2>一鍵配置體檢</h2><div class="row gap6"><button class="btn sm ghost" onclick="loadDiag(false)">快速檢查</button><button class="btn sm primary" id="diagBtn" onclick="loadDiag(true)">完整連通體檢</button></div></div>
+        <div class="card-b stack">
+          <p class="hint">集中檢查 115 帳號、同步任務、ffprobe、MoviePilot、qBittorrent、Telegram、線上片頭庫、代理與播放失敗。快速檢查只看本機狀態；「完整連通體檢」會另外實測 MoviePilot 與 qBittorrent 連線。</p>
+          <div id="diagStat"><p class="hint">讀取中…</p></div>
+          <div id="diagList" class="list"></div>
         </div>
       </div>
       <div class="card" data-sub="webdav" role="tabpanel">
@@ -1496,11 +1522,11 @@ const PAGES = {overview: () => loadOverview(), libraries: () => loadLibs(), '115
 // 值是切到那個分頁時要讀的資料（null = 頁面本身讀過了）
 const SUBS = {
   libraries: {libs: null, mi: () => { restoreMiPrefs(); pollMI(); }, intro: () => pollIntro(), del: () => loadLibDelete(), playerr: () => loadPlayErrors(1)},
-  '115': {acct: null, sync: () => loadMissed(), offline: () => { if (!$('olFolder').value) $('olFolder').value = localGet('mi302-ol-folder'); loadOffline(1); },
+  '115': {acct: null, sync: () => loadMissed(), usage: () => loadUsage(), offline: () => { if (!$('olFolder').value) $('olFolder').value = localGet('mi302-ol-folder'); loadOffline(1); },
     share: () => loadShare(), rapid: () => loadRapid(), recycle: () => { loadRecycle(0); loadDeleted(0); }},
   tools: {browse: () => openBrowse(), organize: () => organizeLoad(1), dup: () => loadDupes(), empty: () => loadEmpty()},
   moviepilot: {conn: null, scrape: null, fill: () => { restoreSeriesLimit(); loadSeries(1); }, qb: () => pollQB(), emby: () => loadKeys()},
-  settings: {general: null, notify: () => pollNotify(), webdav: () => davShow(), strm: null, zh: () => pollPeople(), backup: () => loadBackups(), about: null},
+  settings: {general: null, notify: () => pollNotify(), diag: () => loadDiag(false), webdav: () => davShow(), strm: null, zh: () => pollPeople(), backup: () => loadBackups(), about: null},
 };
 function subOf(page, want) {
   const subs = SUBS[page];
@@ -1638,6 +1664,66 @@ async function notifyTest() {
   } catch (e) {
     setHtml(out, `<p class="notice bad">${esc(e.message)}</p>`);
   } finally { btn.disabled = false; }
+}
+async function clearTracks() {
+  if (!await ask({title: '清除所有按劇記憶的音軌／字幕？', text: '清除後各部劇會回到檔案預設或全域中文字幕偏好，之後在播放器切換時會重新記住。', ok: '清除', danger: true})) return;
+  try { const r = await api('/web/api/tracks/clear', {method: 'POST'}); toast('已清除 ' + r.removed + ' 筆選軌記憶'); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+const USAGE_MOD = {playback: '播放直鏈', prober: '媒體資訊探測', disc: 'ISO 光碟探測', sync: '115 同步', webdav: 'WebDAV', tools: '網盤工具', other: '其他'};
+async function loadUsage() {
+  const days = $('usageDays')?.value || 7;
+  let r;
+  try { r = await api('/web/api/115/usage?days=' + encodeURIComponent(days)); }
+  catch (e) { $('usageStat').innerHTML = failHtml(e); return; }
+  const t = r.today || {}, hr = r.hourly || {};
+  const yBadge = r.yielding ? '<span class="pill warn">有人播放・後台讓路中</span>'
+    : r.active_playbacks ? `<span class="pill accent">活躍播放 ${r.active_playbacks}</span>`
+    : `<span class="pill ok">${r.yield_enabled ? '待機中（已開播放讓路）' : '播放讓路已關閉'}</span>`;
+  let sh = `<div class="row wrap mb12">${yBadge}<span class="hint">近一小時探測直鏈：${hr.used || 0}${hr.limit ? ' / ' + hr.limit : ''}${hr.waiting_until ? '（已達上限，' + fmtTime(hr.waiting_until) + ' 後繼續）' : ''}</span></div>`;
+  sh += `<div class="chips">${chip(t.requests || 0, '今日 115 請求')}${chip(t.direct_links || 0, '今日取直鏈')}${chip(t.bytes_read ? fmtSize(t.bytes_read) : '0 B', '今日 Mi302 讀取量')}</div>`;
+  setHtml($('usageStat'), sh);
+  const mbox = $('usageMods');
+  const mods = Object.entries(t.by_module || {});
+  mbox.innerHTML = mods.length ? '' : '<p class="hint">今日還沒有 115 讀取紀錄。</p>';
+  for (const [k, v] of mods) {
+    const row = document.createElement('div'); row.className = 'li';
+    row.innerHTML = `<div class="main"><b>${esc(USAGE_MOD[k] || k)}</b><div class="sub">請求 ${v.requests} 次・取直鏈 ${v.direct_links} 次・Mi302 讀取量 ${v.bytes_read ? fmtSize(v.bytes_read) : '0 B'}</div></div>`;
+    mbox.appendChild(row);
+  }
+  const dbox = $('usageList'); dbox.innerHTML = '';
+  for (const d of r.days || []) {
+    const row = document.createElement('div'); row.className = 'li';
+    const parts = Object.entries(d.by_module || {}).map(([k, v]) => `${USAGE_MOD[k] || k} ${v.requests}次${v.bytes_read ? '/' + fmtSize(v.bytes_read) : ''}`).join('、');
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(d.day)}</b><span class="hint">請求 ${d.requests}・直鏈 ${d.direct_links}・Mi302 讀取量 ${d.bytes_read ? fmtSize(d.bytes_read) : '0 B'}</span></div>${parts ? `<div class="sub">${esc(parts)}</div>` : ''}</div>`;
+    dbox.appendChild(row);
+  }
+}
+async function clearUsage() {
+  if (!await ask({title: '清除全部 115 歷史用量紀錄？', text: '只清除歷史統計，不影響近一小時限速或播放讓路狀態。', ok: '清除', danger: true})) return;
+  try { const r = await api('/web/api/115/usage/clear', {method: 'POST'}); toast('已清除 ' + r.removed + ' 筆'); loadUsage(); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+const DIAG_PILL = {ok: ['ok', '正常'], warn: ['warn', '注意'], error: ['bad', '異常'], off: ['', '未開']};
+async function loadDiag(full) {
+  const btn = $('diagBtn');
+  if (full && btn) btn.disabled = true;
+  if (full) setHtml($('diagStat'), '<p class="hint row"><span class="spin"></span>正在實測各服務連線…</p>');
+  let r;
+  try { r = await api(full ? '/web/api/diagnostics/check' : '/web/api/diagnostics', full ? {method: 'POST'} : undefined); }
+  catch (e) { $('diagStat').innerHTML = failHtml(e); if (btn) btn.disabled = false; return; }
+  finally { if (btn) btn.disabled = false; }
+  const s = r.summary || {};
+  setHtml($('diagStat'), `<div class="row wrap mb12"><span class="pill ${r.online_probed ? 'accent' : ''}">${r.online_probed ? '完整連通體檢' : '快速本機檢查'}</span><span class="hint">檢查於 ${fmtTime(r.checked_at)}</span></div>` +
+    `<div class="chips">${chip(s.ok || 0, '正常', true)}${chip(s.warn || 0, '注意')}${chip(s.error || 0, '異常')}${chip(s.off || 0, '未開')}</div>`);
+  const box = $('diagList'); box.innerHTML = '';
+  for (const it of r.items || []) {
+    const [cls, lbl] = DIAG_PILL[it.status] || ['', it.status];
+    const row = document.createElement('div'); row.className = 'li';
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(it.name)}</b><span class="pill ${cls}">${lbl}</span><span class="hint">${esc(it.summary)}</span></div>${it.detail ? `<div class="sub brk">${esc(it.detail)}</div>` : ''}</div>` +
+      (it.action_href ? `<a class="btn sm ghost" href="${esc(it.action_href)}">${esc(it.action_label || '前往')}</a>` : '');
+    box.appendChild(row);
+  }
 }
 // WebDAV 的兩個開關也是一改就存；會變成露出整個 115、又沒限管理員時，先說清楚誰看得到什麼（和「儲存設定」同一個提醒）
 async function davToggle(el) {
@@ -2486,8 +2572,10 @@ function miHtml(s) {
   if (r.running) {
     const n = r.done + r.failed + r.skipped, pct = r.total ? n / r.total * 100 : 0;
     const stop = r.stopping ? '<span class="hint">正在停止，手上這幾支做完就停…</span>' : '<button class="btn sm" data-act="stopMI">停止提取</button>';
-    h += `<div class="row wrap mt12 mb8"><span class="pill accent"><span class="spin"></span>探測中</span><span class="hint grow sp">${r.label ? `<span>${esc(r.label)}</span>` : ''}<span>${n} / ${r.total}</span>${r.current ? `<span>${esc(r.current)}</span>` : ''}</span>${stop}</div>
-      <div class="meter"><div style="width:${pct.toFixed(1)}%"></div></div>`;
+    const badge = r.yielding ? '<span class="pill warn">讓路中</span>' : '<span class="pill accent"><span class="spin"></span>探測中</span>';
+    const noteYield = r.yielding ? '<p class="hint mt8">偵測到有人正在播放，後台探測暫停讓路中，播放結束會自動繼續。</p>' : '';
+    h += `<div class="row wrap mt12 mb8">${badge}<span class="hint grow sp">${r.label ? `<span>${esc(r.label)}</span>` : ''}<span>${n} / ${r.total}</span>${r.current ? `<span>${esc(r.current)}</span>` : ''}</span>${stop}</div>
+      <div class="meter"><div style="width:${pct.toFixed(1)}%"></div></div>${noteYield}`;
   } else {
     h += `<div class="row wrap mt12 mb12"><span class="pill ${r.errors.length || r.stopped ? 'warn' : 'ok'}">${r.stopped ? '已停止' : r.errors.length ? '有問題' : '完成'}</span>
       <span class="hint">上次探測（${r.source === 'sync' ? '同步後自動' : '手動'}${r.label ? '・' + esc(r.label) : ''}）・${ago(r.finished)}</span></div>
