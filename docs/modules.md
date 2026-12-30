@@ -553,7 +553,11 @@ threading.Timer、刪除紀錄（save_data 的 removed）和詳情頁。改規�
 
 ## embyserver/intro.py
 
-片頭片尾：從播放行為學出來，給播放器「跳過片頭」「跳過片尾」用。
+單集的片頭和片尾各自用同一套優先順序。手動設定（intro_manual）優先，其次是播放行為（intro_obs），
+再來是影片旁 X-mediainfo.json 匯入 media_info 的章節，最後才用 intro_online 的線上快取。
+manual 直接給指定的值，none 拿掉該種標記，auto 恢復自動判斷。server.intro_skip 是總開關，關掉後不學、不查也不送單集標記。
+dto 在輸出前先拿掉單集原有的 IntroStart、IntroEnd、CreditsStart，再加入 marks_for 解析的結果。
+一般章節和電影原有的章節保留。列表用 Prefetch.load_extras 整頁查好旁檔、同季紀錄、設定和線上快取。
 
 不碰 115、不讀影片：Mi302 本來就會收到播放器的進度回報（每幾秒一次的位置），從裡面看得出
 「在開頭跳過了一段」和「片尾停下來、切下一集」。做法參考 Emby 神醫助手的「片頭探測 ‐ 播放行為」。
@@ -572,6 +576,47 @@ threading.Timer、刪除紀錄（save_data 的 removed）和詳情頁。改規�
 - Emby：項目的 Chapters 裡加 MarkerType 為 IntroStart／IntroEnd／CreditsStart 的章節。
 - Jellyfin Intro Skipper 外掛：GET /Episode/{id}/IntroTimestamps（/v1）、/Episode/{id}/Timestamps。
 - Jellyfin 10.10 的媒體片段：GET /MediaSegments/{id}。
+
+## embyserver/intro_online.py
+
+intro_online.enabled 預設關閉。開啟後，單集詳情、PlaybackInfo、IntroTimestamps、Timestamps 和 MediaSegments
+在沒有手動設定、學習結果、匯入標記或有效快取時才排隊。列表和掃描不會觸發。佇列最多 64 集，同一集只排一次，
+請求立即使用現有資料，線上結果下次才看得到。關掉線上庫時不使用線上快取，重開後可再用。
+
+依序查 [TheIntroDB](https://theintrodb.org/docs)、[IntroDB](https://api.introdb.app/) 和 [SkipDB](https://skipdb.tv/docs)，
+第一個有可用片頭或片尾的來源就結束。三者都送季集號。第一家用劇的 Tmdb，加上毫秒片長，另兩家用劇的 Imdb，
+最後一家另送秒數片長。缺編號時略過對應的來源，片長不明就省略片長。theintrodb_key、introdb_key 和 skipdb_key
+各自選填，有填才帶 Bearer。intro_online.proxy 留空直連。
+
+命中將時間點轉為 ticks 長期保存。查無資料記 miss_until，七天後再查。限流、拒絕存取、連線失敗不當成查無資料。
+每個來源分開冷卻，依 Retry-After、X-RateLimit-Reset 和 X-UsageLimit-Reset 判斷恢復時間，重啟後重算。
+GET /web/api/intro/status 的 online 有 enabled、cached（命中集數）、queue（含執行中）、cooldowns（來源名稱對應 Unix 秒）、
+last_error。POST /web/api/intro/clear 接受 season_id 或 all=true，另給 include_online=true 才一起清除命中與未命中快取。
+removed 是刪除的總筆數。掃描刪除項目後，intro.prune 一併清掉沒有對應項目的三種紀錄。
+
+## embyserver/notify.py、routes/web/notify.py
+
+telegram.enabled 預設關閉。bot_token 和 chat_id 都填好才能傳送。telegram.proxy 留空時沿用 server.update_proxy，
+兩者都空就直連。網頁讀取設定時，已儲存的 bot_token、線上庫金鑰和這兩處含帳密的代理會顯示為 `********`，回傳遮罩或省略欄位會保留原值，
+送空字串才清除。兩組設定都能立即套用。日誌會遮住 Bot API 網址裡的令牌和 Bearer 金鑰。
+
+- notify_alerts 預設開啟。115 首次進入限流、Cookie 失效、開放平台續期確認授權失效才通知。
+  大量刪除比對同一任務前後的待確認路徑集合（即 HeldDeletes.id 的內容），清單不變不再通知。
+- notify_added 預設開啟。app._after_sync 等掃描和 MoviePilot 刮削完成後才排入新檔清單，用本機路徑查已入庫的項目。
+  電影合併版本後每部一則，劇集每部劇一則，按季合併連續集號。added_favorites_only 預設關閉，
+  開啟時只通知有任一使用者收藏整部劇的新集，電影照常。優先上傳本機海報、背景圖或縮圖，劇沒有圖也會找單集劇照。
+  sendPhoto 的說明文字先截到 1024 字再跳脫 HTML，無圖或上傳失敗改用 sendMessage。
+  同一批新片依 [Telegram 發送限制](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this)
+  間隔一秒傳送，負數 Chat ID 的群組間隔三秒。
+- notify_sync_summary 預設關閉。同步有新檔或錯誤才發摘要，列出新增、移除和錯誤數。
+
+通知用獨立佇列（最多 128 筆工作，一份入庫清單算一筆）。通知和線上片頭片尾各由一個 WorkQueue 依序處理，
+有工作才開執行緒，清空後退出。關機時 stop_workers 會停止排隊並等待執行中的工作，未傳送的工作不寫入資料庫。
+傳送失敗記警告，不影響同步或播放。
+
+管理員可用 GET /web/api/notify/status 查看 enabled、configured、queue、sent、failed、last_sent_at（Unix 秒或 null）、
+last_error。統計從啟動開始，含測試訊息。POST /web/api/notify/test 立即傳一則測試訊息，即使通知尚未開啟也可用。
+JSON 可臨時指定 bot_token、chat_id、proxy，未傳的沿用設定，不寫回。回傳布林值 ok 和文字 message。
 
 ## embyserver/updater.py
 
@@ -600,6 +645,7 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 - scan：媒體庫掃描、批量新增媒體庫的建議
 - library：依片名、媒體庫和類別查詢，預覽和刪除 115 影片
 - intro：片頭片尾
+- notify：Telegram 通知狀態與測試
 - moviepilot：刮削、補全缺集
 - organize：整理 115 網盤（整理、集號不對的劇、刪除）
 - p115：瀏覽 115、回收站、重複檔案、媒體資訊
@@ -613,13 +659,28 @@ Reorganizer 只在記憶體保留最後一份成功的預覽，重啟會失效�
 再核對整批檔案的 id、路徑和大小。與預覽不同就不刪。GET /delete 查進度，POST /delete/stop 要求停止，
 已送給 115 的一批等回覆後才停，回報的影片數量和大小只計算 115 確認已移到回收站的部分。
 
+## embyserver/routes/items.py、routes/playback.py
+
+Scanner 讀取 NFO 的 tag、studio 和 mpaa，前兩者各以 JSON 陣列存到 items.tags 和 items.studios。
+重新掃描後，項目會帶 Tags、TagItems、Studios 和已有的 OfficialRating。
+Tags、Studios、OfficialRatings 篩選用逗號或直線分開，同欄符合任一值，跨欄都要符合，按完整名稱比對。
+
+POST /Users/{user_id}/Items/{item_id}/HideFromResume 的 Hide 預設 true，查詢參數優先，也接受 JSON 布林值。
+只改目前使用者的 user_data.hide_from_resume，回傳 UserData，保留續播點。Resume 與 Filters=IsResumable
+都排除隱藏項目。送 Hide=false、重新開始播放或回報進度就解除隱藏。多版本沿用主項目的紀錄。
+
+server.auto_mark_previous_watched 預設關閉。停止播放時，正季正集播到已知片長的 auto_mark_previous_ratio
+（預設 0.5，可設 0.1 到 0.95）就將同一使用者、同一劇同季前面的正集補標為已看，只改 played。
+目前這一集仍按原有的九成門檻判定。播放進度和補標放在同一筆交易。
+
 ## embyserver/versions.py
 
 同一個媒體庫的電影用 TMDb 或 IMDb 編號分組，兩者都沒有時只合併同一資料夾裡正規化片名和年份相同的影片。
 不同剪輯、分段檔分開。版本名、畫質判斷和 dupes 共用。Scanner 在啟動和掃描電影後更新 items.version_of，
 保留各檔案原有的 id，最小的 id 當主項目。清單、搜尋、計數和分頁只算主項目，搜尋也比對其他版本的片名。
+播放器 SearchTerm 和管理網頁媒體庫的 q 共用 title_filter。正整數會同時搜尋片名與主項目、其他版本的完整 Tmdb 編號。
 
-每個使用者的觀看紀錄和收藏歸到主項目。合併時取最近的續播點，累加播放次數，保留看過和收藏。
+每個使用者的觀看紀錄和收藏歸到主項目。合併時取最近的續播點和隱藏狀態，累加播放次數，保留看過和收藏。
 刪掉主項目時在同一筆交易把紀錄交給留下的版本，再清除已不存在的項目資料。重新掃描時若影片編號改了就重新分組。
 
 dto.media_files 整頁查齊各版本和媒體資訊，依解析度、碼率和大小由高到低排列。播放器可用 MediaSourceId 選版本。

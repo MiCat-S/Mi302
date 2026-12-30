@@ -315,9 +315,24 @@ def _item_filters(request: Request, types: List[str], where: List[str], params: 
     if years:
         where.append(f"i.year IN ({','.join('?' for _ in years)})")
         params += years
+    _metadata_filters(request, where, params)
     for genre in q_list(request, "Genres"):
         where.append("i.genres LIKE ?")
         params.append(f'%"{genre}"%')
+
+
+def _metadata_filters(request: Request, where: List[str], params: List[Any]) -> None:
+    """同一欄選多個時符合任一個就算，跨欄位則要同時符合。"""
+    for name, column in (("Tags", "tags"), ("Studios", "studios"), ("OfficialRatings", "official_rating")):
+        values = q_list(request, name)
+        if not values:
+            continue
+        choices = ",".join("?" for _ in values)
+        if column == "official_rating":
+            where.append(f"i.official_rating COLLATE NOCASE IN ({choices})")
+        else:
+            where.append(f"EXISTS (SELECT 1 FROM json_each(i.{column}) WHERE value COLLATE NOCASE IN ({choices}))")
+        params.extend(values)
 
 
 def _user_filters(request: Request, where: List[str], params: List[Any]) -> None:
@@ -334,7 +349,7 @@ def _user_filters(request: Request, where: List[str], params: List[Any]) -> None
     if q_bool(request, "IsFavorite") or "isfavorite" in filters:
         where.append("COALESCE(u.is_favorite,0)=1")
     if "isresumable" in filters:
-        where.append("COALESCE(u.position_ticks,0)>0 AND COALESCE(u.played,0)=0")
+        where.append("u.position_ticks>0 AND u.played=0 AND u.hide_from_resume=0")
 
 
 def _order_by(request: Request) -> str:
@@ -394,7 +409,7 @@ def resume(user_id: str, request: Request, ctx: AuthContext = Depends(require_us
     limit = paging(request, 20, SHELF_LIMIT)[1]
     rows = st.db.query(
         "SELECT i.* FROM items i JOIN user_data u ON u.item_id=i.id AND u.user_id=? "
-        "WHERE i.version_of IS NULL AND u.position_ticks>0 AND u.played=0 AND i.type IN ('Movie','Episode') "
+        "WHERE i.version_of IS NULL AND u.position_ticks>0 AND u.played=0 AND u.hide_from_resume=0 AND i.type IN ('Movie','Episode') "
         "ORDER BY u.last_played DESC LIMIT ?",
         (ctx.user_id, limit),
     )
@@ -619,6 +634,17 @@ def played_add(user_id: str, item_id: str, request: Request, ctx: AuthContext = 
 @router.post("/users/{user_id}/playeditems/{item_id}/delete")
 def played_remove(user_id: str, item_id: str, request: Request, ctx: AuthContext = Depends(require_user)):
     return mark_played(request, as_user(request, ctx, user_id), item_id, False)
+
+
+@router.post("/users/{user_id}/items/{item_id}/hidefromresume")
+def hide_from_resume(user_id: str, item_id: str, request: Request, body: Optional[dict] = None,
+                     ctx: AuthContext = Depends(require_user)):
+    hide = q_bool(request, "Hide")
+    if hide is None:
+        hide = next((v for k, v in (body or {}).items() if k.lower() == "hide"), True)
+        if not isinstance(hide, bool):
+            raise HTTPException(status_code=400, detail="Hide 要是布林值")
+    return set_user_data(request, as_user(request, ctx, user_id), item_id, hide_from_resume=int(hide))
 
 
 @router.post("/users/{user_id}/favoriteitems/{item_id}")

@@ -6,9 +6,9 @@
 from fastapi import APIRouter
 
 from ..common import SafeJSONResponse
-from . import aliyun, intro, library, moviepilot, organize, p115, qbittorrent, scan, server, setup
+from . import aliyun, intro, library, moviepilot, notify, organize, p115, qbittorrent, scan, server, setup
 
 router = APIRouter()
-for _module in (setup, scan, library, p115, aliyun, organize, moviepilot, qbittorrent, intro, server):
+for _module in (setup, scan, library, p115, aliyun, organize, moviepilot, qbittorrent, intro, notify, server):
     # 115 的 id 超過 JavaScript 數字的精確範圍：一律用 SafeJSONResponse 改成字串
     router.include_router(_module.router, default_response_class=SafeJSONResponse)

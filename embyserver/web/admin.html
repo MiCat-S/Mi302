@@ -525,14 +525,22 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       </div>
 
       <div class="card" id="introCard" data-sub="intro" role="tabpanel">
-        <div class="card-h"><h2>片頭片尾</h2><button class="btn ghost" onclick="clearIntro()">清除全部</button></div>
+        <div class="card-h"><h2>片頭片尾</h2><div class="row gap6"><button class="btn ghost" onclick="clearIntro(true)">清除線上快取</button><button class="btn ghost" onclick="clearIntro(false)">清除全部</button></div></div>
         <div class="card-b stack">
-          <p class="hint">從播放行為學：有人在開頭跳過一段、在片尾切下一集，就記成這一季的片頭片尾，播放器會顯示「跳過片頭」。學得不準的可以搜尋劇名、按「編輯」手動設定，手動的優先。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/片頭片尾跳過" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint">優先順序：手動設定 &gt; 播放行為學到 &gt; 匯入的 X-mediainfo.json 標記 &gt; 線上片頭片尾庫。學得不準的可以搜尋劇名、按「編輯」手動設定。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/片頭片尾跳過" target="_blank" rel="noopener">說明</a></p>
           <div id="introStat"><p class="hint">讀取中…</p></div>
           <div class="logbar"><input id="introQ" type="search" placeholder="搜尋劇名（還沒學到的劇也找得到）" oninput="soon('introQ', () => loadIntroSeasons(1))"></div>
           <div id="introList" class="list"></div>
-          <details class="more"><summary>設定</summary><div class="in">
-          <label class="switch"><input type="checkbox" data-key="server.intro_skip" onchange="saveToggle(this, pollIntro)"><span class="track"></span><span class="lbl">學片頭片尾並給播放器<small>關掉後不再學、也不給播放器；學到的紀錄和手動設定都留著</small></span></label>
+          <details class="more" id="introSettings"><summary>設定</summary><div class="in stack">
+          <label class="switch"><input type="checkbox" data-key="server.intro_skip" onchange="saveToggle(this, pollIntro)"><span class="track"></span><span class="lbl">學片頭片尾並給播放器<small>關掉後不再學、也不給播放器（包含匯入標記與線上補查）；學到的紀錄和手動設定都留著</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="intro_online.enabled" onchange="saveToggle(this, pollIntro)"><span class="track"></span><span class="lbl">沒有本機標記時向線上庫補查<small>只在打開單集、播放或查詢跳過時間時於背景依序查詢 TheIntroDB → IntroDB → SkipDB，查到後快取在資料庫</small></span></label>
+          <div class="fields">
+            <label class="field"><span>TheIntroDB 金鑰</span><input type="password" autocomplete="off" data-key="intro_online.theintrodb_key" placeholder="可留空"><small>清空並儲存可移除已儲存的金鑰</small></label>
+            <label class="field"><span>IntroDB 金鑰</span><input type="password" autocomplete="off" data-key="intro_online.introdb_key" placeholder="可留空"></label>
+            <label class="field"><span>SkipDB 金鑰</span><input type="password" autocomplete="off" data-key="intro_online.skipdb_key" placeholder="可留空"></label>
+            <label class="field"><span>代理</span><input type="text" data-key="intro_online.proxy" placeholder="留空直連，例如 http://127.0.0.1:7890"><small>支援 http://、https://、socks5://</small></label>
+          </div>
+          <div><button class="btn" onclick="saveFields($('introSettings')).then(pollIntro)">儲存設定</button></div>
           </div></details>
         </div>
       </div>
@@ -1005,7 +1013,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="page-h">
         <div><h1>設定</h1><p class="sub">設定都存在設定檔 <code id="cfgPath"></code>，儲存時自動寫入（舊檔留成 .bak）。直接改檔案也可以，重新整理網頁就會套用。</p></div>
       </div>
-      <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
+      <div class="seg mb16 subtabs" role="tablist" aria-label="設定的項目"><button data-act="sub" data-sub="general" role="tab" aria-selected="false">一般</button><button data-act="sub" data-sub="notify" role="tab" aria-selected="false">通知</button><button data-act="sub" data-sub="webdav" role="tab" aria-selected="false">WebDAV</button><button data-act="sub" data-sub="strm" role="tab" aria-selected="false">其他 strm</button><button data-act="sub" data-sub="zh" role="tab" aria-selected="false">中文化</button><button data-act="sub" data-sub="backup" role="tab" aria-selected="false">備份</button><button data-act="sub" data-sub="about" role="tab" aria-selected="false">關於</button></div>
       <div class="card" data-sub="general" role="tabpanel">
         <div class="card-h"><h2>伺服器</h2></div>
         <div class="card-b stack">
@@ -1020,6 +1028,29 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <label class="switch"><input type="checkbox" data-key="redirect.require_auth" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">播放網址要求登入<small>和官方 Emby 一樣，建議開著；關掉的話，知道項目編號的人不用登入就能拿到 115 直鏈。某個播放器播不了時再關</small></span></label>
           <label class="switch"><input type="checkbox" data-key="server.allow_download" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">允許播放器下載影片<small>要登入才能下載；關掉後播放器不顯示下載，直接打下載網址也會被拒絕</small></span></label>
           <label class="switch"><input type="checkbox" data-key="server.allow_player_delete" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">允許管理員從播放器刪除 115 原檔<small>預設關閉。在播放器刪除電影、單集、整季或整部劇時，115 上的原檔移到回收站（可以在 115 還原），本機的 strm、刮削資料和媒體庫裡的項目一起拿掉。開啟後，播放器裡沒出現刪除的話，重新登入一次。需要掃碼登入 115。</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="server.auto_mark_previous_watched" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">看完一集自動將前面集數標成已看<small>預設關閉。停止播放劇集並達到下方比例時，自動把同一季前面還沒標已看的集數補標為已看（不含特別篇）</small></span></label>
+          <label class="field maxw280"><span>補標進度比例</span><input type="number" step="0.05" min="0.1" max="0.95" data-key="server.auto_mark_previous_ratio"><small>0.1–0.95，預設 0.5（播超過一半才補標）</small></label>
+        </div>
+      </div>
+      <div class="card" id="notifyCard" data-sub="notify" role="tabpanel">
+        <div class="card-h"><h2>Telegram 通知</h2><button class="btn sm" id="notifyTestBtn" onclick="notifyTest()">發送測試訊息</button></div>
+        <div class="card-b stack">
+          <p class="hint">推送 115 限流／登入失效／待確認刪除告警、新片入庫通知與同步摘要。填好 Bot Token 和 Chat ID 後可以先點「發送測試訊息」確認連線。</p>
+          <div id="notifyStat"><p class="hint">讀取中…</p></div>
+          <div id="notifyTestOut" aria-live="polite"></div>
+          <label class="switch"><input type="checkbox" data-key="telegram.enabled" onchange="saveToggle(this, pollNotify)"><span class="track"></span><span class="lbl">開啟 Telegram 通知<small>切換後馬上生效</small></span></label>
+          <div class="fields">
+            <label class="field"><span>Bot Token</span><input id="tgToken" type="password" autocomplete="off" data-key="telegram.bot_token" placeholder="向 @BotFather 申請的令牌"><small>已儲存會顯示 ********；清空並儲存可移除</small></label>
+            <label class="field"><span>Chat ID</span><input id="tgChat" type="text" data-key="telegram.chat_id" placeholder="個人或群組 ID，例如 123456789"></label>
+            <label class="field"><span>代理</span><input id="tgProxy" type="text" data-key="telegram.proxy" placeholder="留空沿用「版本與更新」的代理"><small>兩者都空則直連；支援 http://、https://、socks5://</small></label>
+          </div>
+          <div class="stack sect">
+            <h3>要通知哪些事件</h3>
+            <label class="switch"><input type="checkbox" data-key="telegram.notify_alerts" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">115 告警（限流、登入失效、待確認刪除）<small>觸發熔斷、cookie／開放平台失效，或同步一次要刪太多等確認時通知</small></span></label>
+            <label class="switch"><input type="checkbox" data-key="telegram.notify_added" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">新片入庫通知<small>同步並刮削完有新片時推送；同一部劇的多集自動合併為一則，有本機海報時附圖</small></span></label>
+            <label class="switch"><input type="checkbox" data-key="telegram.added_favorites_only" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">劇集只通知收藏的劇<small>勾選後只有任一使用者收藏的劇會發新集通知（不影響電影）</small></span></label>
+            <label class="switch"><input type="checkbox" data-key="telegram.notify_sync_summary" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">同步摘要<small>每次 115 同步有新增檔案或錯誤時發送一則數量摘要</small></span></label>
+          </div>
         </div>
       </div>
       <div class="card" data-sub="webdav" role="tabpanel">
@@ -1082,7 +1113,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
           <p class="hint">授權：PolyForm Noncommercial 1.0.0。個人、家庭、學習研究、非營利組織都可以免費使用和修改，<b>不能用在商業用途</b>（例如拿來賣、做成收費服務）。<a href="https://github.com/MiCat-S/Mi302/blob/main/LICENSE.md" target="_blank" rel="noopener">授權全文</a></p>
         </div>
       </div>
-      <div class="savebar clean" data-sub="general webdav strm zh backup"><span class="hint t-warn grow js-dirty" aria-live="polite"></span><button class="btn primary" onclick="saveSettings()">儲存設定</button></div>
+      <div class="savebar clean" data-sub="general notify webdav strm zh backup"><span class="hint t-warn grow js-dirty" aria-live="polite"></span><button class="btn primary" onclick="saveSettings()">儲存設定</button></div>
     </section>
   </main>
 </div>
@@ -1436,7 +1467,7 @@ const SUBS = {
     share: () => loadShare(), rapid: () => loadRapid(), recycle: () => { loadRecycle(0); loadDeleted(0); }},
   tools: {browse: () => openBrowse(), organize: () => organizeLoad(1), dup: () => loadDupes(), empty: () => loadEmpty()},
   moviepilot: {conn: null, scrape: null, fill: () => { restoreSeriesLimit(); loadSeries(1); }, qb: () => pollQB(), emby: () => loadKeys()},
-  settings: {general: null, webdav: () => davShow(), strm: null, zh: () => pollPeople(), backup: () => loadBackups(), about: null},
+  settings: {general: null, notify: () => pollNotify(), webdav: () => davShow(), strm: null, zh: () => pollPeople(), backup: () => loadBackups(), about: null},
 };
 function subOf(page, want) {
   const subs = SUBS[page];
@@ -1548,7 +1579,32 @@ async function saveSettings() {
   if (whole && !was && !await ask({title: 'WebDAV 要露出整個 115 網盤？',
     text: DAV_WHOLE,
     ok: '照樣儲存', danger: true})) return;
-  saveFields($('tab-settings'), true);
+  await saveFields($('tab-settings'), true);
+  if (!$('notifyCard').classList.contains('hidden')) pollNotify();
+}
+async function pollNotify() {
+  let s;
+  try { s = await api('/web/api/notify/status'); } catch (e) { $('notifyStat').innerHTML = failHtml(e); return; }
+  const badge = !s.enabled ? '<span class="pill">未開啟</span>'
+    : !s.configured ? '<span class="pill warn">還沒填 Token 或 Chat ID</span>'
+    : s.last_error ? '<span class="pill bad">最近傳送失敗</span>' : '<span class="pill ok">已開啟</span>';
+  let h = `<div class="row wrap">${badge}<span class="hint">已傳送 ${s.sent || 0}・失敗 ${s.failed || 0}${s.queue ? '・排隊中 ' + s.queue : ''}${s.last_sent_at ? '・上次 ' + ago(s.last_sent_at) : ''}</span></div>`;
+  if (s.last_error) h += `<p class="notice bad mt8">${esc(s.last_error)}</p>`;
+  setHtml($('notifyStat'), h);
+}
+async function notifyTest() {
+  const btn = $('notifyTestBtn'), out = $('notifyTestOut');
+  btn.disabled = true; out.innerHTML = '<p class="hint">傳送中…</p>';
+  try {
+    const r = await api('/web/api/notify/test', {
+      method: 'POST',
+      body: JSON.stringify({bot_token: $('tgToken').value, chat_id: $('tgChat').value, proxy: $('tgProxy').value}),
+    });
+    setHtml(out, `<p class="notice ${r.ok ? 'ok' : 'bad'}">${esc(r.message)}</p>`);
+    pollNotify();
+  } catch (e) {
+    setHtml(out, `<p class="notice bad">${esc(e.message)}</p>`);
+  } finally { btn.disabled = false; }
 }
 // WebDAV 的兩個開關也是一改就存；會變成露出整個 115、又沒限管理員時，先說清楚誰看得到什麼（和「儲存設定」同一個提醒）
 async function davToggle(el) {
@@ -1957,16 +2013,32 @@ function scanNow() { scanReq({}, '全部媒體庫'); }
 async function pollIntro() {
   let s;
   try { s = await api('/web/api/intro/status'); } catch (e) { $('introStat').innerHTML = failHtml(e); return; }
-  let h = `<div class="chips">${chip(s.seasons, '學到的季', true)}${chip(s.episodes, '有紀錄的集')}${chip(s.manual || 0, '手動設定的季')}</div>`;
-  if (!s.seasons && !s.manual && s.enabled) {
-    h += '<p class="hint mt8">還沒學到任何片頭。用播放器看劇時，在開頭手動跳過片頭、片尾切下一集，就會記下來；也可以在下面搜尋劇名手動設定。</p>';
+  const ol = s.online || {};
+  let h = `<div class="chips">${chip(s.seasons, '學到的季', true)}${chip(s.episodes, '有紀錄的集')}${chip(s.manual || 0, '手動設定的季')}${ol.enabled || ol.cached ? chip(ol.cached || 0, '線上快取') : ''}</div>`;
+  if (ol.enabled) {
+    const cds = Object.entries(ol.cooldowns || {}).map(([k, ts]) => `${k} 冷卻至 ${fmtTime(ts)}`);
+    const bits = [];
+    if (ol.queue) bits.push(`補查排隊中 ${ol.queue}`);
+    if (cds.length) bits.push(cds.join('；'));
+    if (bits.length) h += `<p class="hint mt8">線上片頭片尾：${esc(bits.join('・'))}</p>`;
+    if (ol.last_error) h += `<p class="notice warn mt8">線上查詢最近失敗：${esc(ol.last_error)}</p>`;
+  }
+  if (!s.seasons && !s.manual && !ol.cached && s.enabled) {
+    h += '<p class="hint mt8">還沒學到任何片頭。用播放器看劇時，在開頭手動跳過片頭、片尾切下一集，就會記下來；也可以在下面搜尋劇名手動設定，或在設定裡開啟線上片頭片尾補查。</p>';
   }
   setHtml($('introStat'), h);
   loadIntroSeasons();
 }
-async function clearIntro() {
-  if (!await ask({title: '清掉所有學到的片頭片尾？', text: '手動設定的不會清掉。之後看劇時會重新學。', ok: '清除', danger: true})) return;
-  try { const r = await api('/web/api/intro/clear', {method: 'POST', body: JSON.stringify({all: true})}); toast('已清除 ' + r.removed + ' 筆'); } catch (e) { toast(e.message, 'bad'); }
+async function clearIntro(includeOnline) {
+  const title = includeOnline ? '清掉學到的紀錄與線上快取？' : '清掉所有學到的片頭片尾？';
+  const text = includeOnline
+    ? '手動設定的不會清掉；學到的紀錄和已快取的線上片頭片尾都會清除，之後看劇時會重新學或重新補查。'
+    : '手動設定和線上快取不會清掉。之後看劇時會重新學。';
+  if (!await ask({title, text, ok: '清除', danger: true})) return;
+  try {
+    const r = await api('/web/api/intro/clear', {method: 'POST', body: JSON.stringify({all: true, include_online: !!includeOnline})});
+    toast('已清除 ' + r.removed + ' 筆');
+  } catch (e) { toast(e.message, 'bad'); }
   pollIntro();
 }
 

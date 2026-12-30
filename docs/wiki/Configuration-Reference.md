@@ -39,6 +39,7 @@ When you save in the web page, or when Mi302 reads an edited file, it checks the
 | --- | --- |
 | `server.backup_keep` | 0–90 |
 | `server.log_level` | `info` or `debug`; anything else becomes `info` |
+| `server.auto_mark_previous_ratio` | 0.1–0.95 |
 | `moviepilot.concurrency` | 1–8 |
 | `moviepilot.timeout` | 10–3600 |
 | `qbittorrent.stalled_minutes` | 10–10080 |
@@ -81,7 +82,9 @@ These live in the database `<data_dir>/library.db`, not in the config file, and 
 | `backup_keep` | `7` | Daily automatic backups to keep, 0–90; 0 = no automatic backups | Settings → Backup (備份) → **Keep this many** (保留幾份) |
 | `chinese_people` | `true` | Show Chinese names for cast and crew | Settings → Chinese (中文化) → **Show Chinese names for cast and crew** (演職人員顯示中文名) |
 | `chinese_genres` | `true` | Show genres in Chinese (Action → 动作), Traditional converted to Simplified; turning it off takes effect after a rescan | Settings → Chinese → **Show genres in Chinese** (類型顯示中文) |
-| `intro_skip` | `true` | Learn intros and credits from playback, for players' "skip intro" | Libraries tab (媒體庫) → Intro and credits (片頭片尾) → Settings (設定) → **Learn intros and credits and send them to players** (學片頭片尾並給播放器) |
+| `intro_skip` | `true` | Learn intros and credits from playback (and serve imported / online markers) for players' "skip intro" | Libraries tab (媒體庫) → Intro and credits (片頭片尾) → Settings (設定) → **Learn intros and credits and send them to players** (學片頭片尾並給播放器) |
+| `auto_mark_previous_watched` | `false` | When stopping an episode past the configured ratio, automatically mark earlier unplayed episodes in the same season as watched (excluding specials) | Settings → General → Playback → **Auto-mark earlier episodes as watched** (看完一集自動將前面集數標成已看) |
+| `auto_mark_previous_ratio` | `0.5` | Playback progress ratio required to auto-mark earlier episodes, 0.1–0.95 | Settings → General → Playback → **Progress ratio** (補標進度比例) |
 | `allow_download` | `true` | Players may download videos (login required). When off, players show no download option and the download URL is refused | Settings → Playback (播放) → **Allow players to download videos** (允許播放器下載影片) |
 | `allow_player_delete` | `false` | Let administrators move 115 originals to the recycle bin from a player. Mi302 removes the local strm and matching metadata. Requires a 115 cookie login | Settings → General → Playback → **Allow administrators to delete 115 originals from a player** (允許管理員從播放器刪除 115 原檔) |
 | `update_check` | `true` | Check GitHub for a new version every 6 hours and show a notice on every page when there is one. When off, **Check for updates** (檢查更新) on the web page still works | Version card in the sidebar → Version and updates (版本與更新) → **Check for updates automatically** (自動檢查更新) |
@@ -222,6 +225,33 @@ Connects to qBittorrent: torrents that have been downloading with no speed for t
 | `no_seeds_only` | `false` | Only delete torrents with zero seeds: while the tracker still reports seeders the torrent is listed but kept; it is deleted once the seed count drops to 0 and it still has no speed. A tracker that reports no seed count counts as 0 | MoviePilot → qBittorrent → **Only delete torrents with no seeds** (只刪做種數為 0 的), saved as soon as it is switched |
 | `keep_active` | `0` | How many torrents should be downloading with speed at all times, 0–50. When fewer are, queued torrents are force-started in queue order (bypassing qBittorrent's queue limits) until the queue runs out. 0 = do not manage | MoviePilot → qBittorrent → Settings → **Torrents to keep downloading** (隨時要有幾個種子在下載) |
 | `force_seconds` | `30` | Seconds a force-started torrent may stay without speed before it is deleted, 10–600. Only counts as a bad torrent when its tracker responds normally; with no tracker response it is just put back in the queue and not retried for an hour | MoviePilot → qBittorrent → Settings → **Seconds without speed after a force start** (強制開始後幾秒內沒速度就刪) |
+
+## intro_online
+
+Online intro/credits marker databases: when an episode has no manual setting, learned observation, or imported `X-mediainfo.json` marker, Mi302 queries TheIntroDB, IntroDB, and SkipDB in order on demand and caches the result. Requires `server.intro_skip`. See [Intro and Credits](Intro-and-Credits).
+
+| Key | Default | Meaning | In the web page |
+| --- | --- | --- | --- |
+| `enabled` | `false` | Enable on-demand online lookup when an episode is opened, played, or queried for timestamps (never scans the whole library) | Libraries → Intro and credits → Settings → **Query online databases when no local marker exists** (沒有本機標記時向線上庫補查) |
+| `theintrodb_key` | `""` | Optional API key for TheIntroDB | Libraries → Intro and credits → Settings → **TheIntroDB key** (TheIntroDB 金鑰) |
+| `introdb_key` | `""` | Optional API key for IntroDB | Libraries → Intro and credits → Settings → **IntroDB key** (IntroDB 金鑰) |
+| `skipdb_key` | `""` | Optional API key for SkipDB | Libraries → Intro and credits → Settings → **SkipDB key** (SkipDB 金鑰) |
+| `proxy` | `""` | Optional proxy (`http://`, `https://`, or `socks5://`) for online marker requests; empty = direct | Libraries → Intro and credits → Settings → **Proxy** (代理) |
+
+## telegram
+
+Telegram notifications for 115 alerts (throttling, expired login, pending large deletions), newly added titles, and sync summaries. Configure and test under **Settings → Notifications** (設定 → 通知).
+
+| Key | Default | Meaning | In the web page |
+| --- | --- | --- | --- |
+| `enabled` | `false` | Enable Telegram notifications | Settings → Notifications → **Enable Telegram notifications** (開啟 Telegram 通知) |
+| `bot_token` | `""` | Telegram Bot Token from `@BotFather` | Settings → Notifications → **Bot Token** |
+| `chat_id` | `""` | Destination Chat ID (user or group) | Settings → Notifications → **Chat ID** |
+| `proxy` | `""` | Proxy (`http://`, `https://`, or `socks5://`) for Telegram; empty inherits `server.update_proxy`, direct if both are empty | Settings → Notifications → **Proxy** (代理) |
+| `notify_alerts` | `true` | Send alerts on 115 throttling, login expiry, or held large deletions | Settings → Notifications → **115 alerts** (115 告警（限流、登入失效、待確認刪除）) |
+| `notify_added` | `true` | Notify after sync & scrape when new titles are added (episodes of the same series are grouped into one message with local poster when available) | Settings → Notifications → **Newly added titles** (新片入庫通知) |
+| `added_favorites_only` | `false` | Only notify for series favorited by at least one user (movies are unaffected) | Settings → Notifications → **Favorites only for series** (劇集只通知收藏的劇) |
+| `notify_sync_summary` | `false` | Send a compact count summary after a 115 sync that added files or had errors | Settings → Notifications → **Sync summary** (同步摘要) |
 
 ## mediainfo
 

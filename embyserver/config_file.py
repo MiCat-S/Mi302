@@ -43,6 +43,7 @@ def _rules(rules: List[PathRule], indent: str) -> str:
 def render(config: Config) -> str:
     s, p, st, mp, rd = config.server, config.p115, config.p115.strm, config.moviepilot, config.redirect
     mi, qb = config.mediainfo, config.qbittorrent
+    online, tg = config.intro_online, config.telegram
     lines = [
         "# Mi302 設定檔",
         "#",
@@ -61,6 +62,8 @@ def render(config: Config) -> str:
         _kv("  chinese_people", s.chinese_people, "演職人員顯示中文名（經 MoviePilot 查 TMDB 別名，沒有再問 Wikidata）"),
         _kv("  chinese_genres", s.chinese_genres, "類型顯示中文（Action → 动作），繁體換成簡體；關掉後重新掃描即還原"),
         _kv("  intro_skip", s.intro_skip, "從播放行為學片頭片尾（開頭跳過一段、片尾切下一集），給播放器「跳過片頭」用"),
+        _kv("  auto_mark_previous_watched", s.auto_mark_previous_watched, "停止播放時，將同一季前面的集數補標為已看（不含特典）"),
+        _kv("  auto_mark_previous_ratio", s.auto_mark_previous_ratio, "播到多少比例才補標（0.1–0.95）"),
         _kv("  allow_download", s.allow_download, "播放器可以下載影片（要登入）；關掉後播放器不顯示下載"),
         _kv("  allow_player_delete", s.allow_player_delete, "管理員在播放器刪除時，連同 115 原檔移到回收站（需掃碼登入）"),
         _kv("  update_check", s.update_check, "每 6 小時向 GitHub 查一次有沒有新版，有的話網頁上提示"),
@@ -139,6 +142,25 @@ def render(config: Config) -> str:
         _kv("  no_seeds_only", qb.no_seeds_only, "只刪做種數為 0 的；tracker 回報還有人做種就先不刪"),
         _kv("  keep_active", qb.keep_active, "隨時要有幾個種子有速度在下載，不夠就強制開始排隊的；0 = 不管"),
         _kv("  force_seconds", qb.force_seconds, "強制開始後幾秒內沒速度（tracker 有回應）就刪（10–600）"),
+        "",
+        "# 線上片頭片尾：只在打開或播放單集、查詢時間點時補查，三個金鑰都可留空",
+        "intro_online:",
+        _kv("  enabled", online.enabled, "沒有本機標記時，將劇的 TMDB 或 IMDb 編號、季集號、片長送到線上庫"),
+        _kv("  theintrodb_key", online.theintrodb_key),
+        _kv("  introdb_key", online.introdb_key),
+        _kv("  skipdb_key", online.skipdb_key),
+        _kv("  proxy", online.proxy, "留空直連"),
+        "",
+        "# Telegram 通知",
+        "telegram:",
+        _kv("  enabled", tg.enabled),
+        _kv("  bot_token", tg.bot_token),
+        _kv("  chat_id", tg.chat_id),
+        _kv("  proxy", tg.proxy, "留空沿用 server.update_proxy，兩者都空就直連"),
+        _kv("  notify_alerts", tg.notify_alerts, "115 限流、登入失效或大量刪除待確認"),
+        _kv("  notify_added", tg.notify_added, "新片入庫，每部電影或劇一則，有本機圖片時一併傳送"),
+        _kv("  added_favorites_only", tg.added_favorites_only, "只通知有人收藏的劇，不影響電影"),
+        _kv("  notify_sync_summary", tg.notify_sync_summary, "115 同步有新檔或錯誤時傳送摘要"),
         "",
         "# 媒體資訊：用 ffprobe 探測 strm 指向的影片，寫出 X-mediainfo.json（需要安裝 ffmpeg）",
         "mediainfo:",

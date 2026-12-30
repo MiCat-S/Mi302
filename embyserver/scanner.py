@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 from urllib.parse import unquote
 
-from . import versions
+from . import intro, versions
 from .config import Config, LibraryConfig
 from .db import Database
 from .filetypes import IMAGE_EXTS, LIBRARY_VIDEO_EXTS
@@ -241,9 +241,8 @@ def parse_nfo(path: Path) -> Dict:
     _nfo_titles(text, data)
     _nfo_dates(text, data)
     _nfo_rating(text, data)
-    genres = [g.text.strip() for g in root.findall("genre") if g.text]
-    if genres:
-        data["genres"] = genres
+    for tag, field in (("genre", "genres"), ("tag", "tags"), ("studio", "studios")):
+        data[field] = [value for el in root.findall(tag) if (value := (el.text or "").strip())]
     data["people"] = parse_people(root)  # 空清單也要寫：nfo 拿掉演員時資料庫跟著清
     runtime = text("runtime")
     if runtime and runtime.isdecimal():
@@ -408,7 +407,9 @@ class Scanner:
         people = fields.pop("people", None)
         if "genres" in fields and self.config.server.chinese_genres and isinstance(fields["genres"], list):
             fields["genres"] = localize_genres(fields["genres"])
-        for key in ("genres", "provider_ids"):
+        for key in ("tags", "studios", "official_rating"):
+            fields.setdefault(key, None)  # 移除 NFO 或拿掉標籤後，篩選也要跟著更新
+        for key in ("genres", "tags", "studios", "provider_ids"):
             if fields.get(key) is not None and not isinstance(fields[key], str):
                 fields[key] = json.dumps(fields[key], ensure_ascii=False)
         fields["seen_scan"] = 1
@@ -496,8 +497,7 @@ class Scanner:
         self.db.execute("DELETE FROM user_data WHERE item_id NOT IN (SELECT id FROM items)")
         self.media_info.prune()
         self.people.prune()
-        self.db.execute("DELETE FROM intro_obs WHERE item_id NOT IN (SELECT id FROM items)")
-        self.db.execute("DELETE FROM intro_manual WHERE season_id NOT IN (SELECT id FROM items)")
+        intro.prune(self.db)
         # 項目刪掉了，它上傳的圖片也刪掉，免得之後新項目用到同一個 id 時誤用
         with self._custom_lock:
             custom = list(self._custom_images())

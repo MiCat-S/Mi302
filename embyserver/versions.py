@@ -71,6 +71,13 @@ def title_filter(term: str) -> tuple[str, list]:
     """清單只顯示主項目，但同部電影其他版本的片名也找得到。"""
     direct, params = title_match(term, "i.name", "i.original_title", "i.search_text")
     other, extra = title_match(term, "v.name", "v.original_title", "v.search_text")
+    number = term.strip()
+    if number.isdecimal() and number.lstrip("0"):
+        tmdb = number.lstrip("0")
+        direct = f"({direct} OR CAST(json_extract(i.provider_ids, '$.Tmdb') AS TEXT)=?)"
+        other = f"({other} OR CAST(json_extract(v.provider_ids, '$.Tmdb') AS TEXT)=?)"
+        params.append(tmdb)
+        extra.append(tmdb)
     return f"({direct} OR EXISTS (SELECT 1 FROM items v WHERE v.version_of=i.id AND {other}))", params + extra
 
 
@@ -98,11 +105,13 @@ def _identity(row):
 def merge_history(conn, old: int, new: int) -> None:
     """每個使用者各自保留最近的續播點、看過和收藏，播放次數相加。"""
     conn.execute("""
-        INSERT INTO user_data (user_id,item_id,played,play_count,position_ticks,is_favorite,last_played)
-        SELECT user_id,?,played,play_count,position_ticks,is_favorite,last_played FROM user_data WHERE item_id=?
+        INSERT INTO user_data (user_id,item_id,played,play_count,position_ticks,is_favorite,last_played,hide_from_resume)
+        SELECT user_id,?,played,play_count,position_ticks,is_favorite,last_played,hide_from_resume FROM user_data WHERE item_id=?
         ON CONFLICT(user_id,item_id) DO UPDATE SET
           played=MAX(played,excluded.played), is_favorite=MAX(is_favorite,excluded.is_favorite),
           play_count=play_count+excluded.play_count,
+          hide_from_resume=CASE WHEN COALESCE(excluded.last_played,'')>COALESCE(last_played,'')
+            THEN excluded.hide_from_resume ELSE hide_from_resume END,
           position_ticks=CASE WHEN COALESCE(excluded.last_played,'')>COALESCE(last_played,'')
             THEN excluded.position_ticks ELSE position_ticks END,
           last_played=CASE WHEN last_played IS NULL OR excluded.last_played>last_played

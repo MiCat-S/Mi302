@@ -42,6 +42,16 @@ The "60 seconds or more" rule covers a preview after the ending song: you skip t
 - An episode's own records take priority and are not mixed with the season's.
 - Medians mean an occasional odd jump does not overwrite the result.
 - If the season has manual settings, the manual values win for whatever was set; see "Manual settings" below.
+- Priority order: **Manual settings > Learned from playback > Imported `X-mediainfo.json` markers > Online databases**. All four sources are served consistently across Emby chapter markers, Intro Skipper, and MediaSegments.
+
+## Online intro and credits databases
+
+Turn on **Query online databases when no local marker exists** (沒有本機標記時向線上庫補查, `intro_online.enabled`) under **Settings** on the **Intro and credits** card. When a player opens an episode, starts playback, or requests timestamps, and the episode has no manual, learned, or imported markers, Mi302 queries **TheIntroDB → IntroDB → SkipDB** in the background (non-blocking, never scanning the whole library):
+
+- All three API keys are optional; when set they are sent as `Authorization: Bearer` tokens.
+- Hits are cached in the database (`intro_online`), misses cool down before retrying, and rate-limited sources (`429`, `Retry-After`, etc.) cool down automatically and are skipped in the meantime.
+- Set `intro_online.proxy` in the same section if your server needs a proxy to reach these APIs.
+- Turning off the master switch `server.intro_skip` disables online lookups as well.
 
 ## What players receive
 

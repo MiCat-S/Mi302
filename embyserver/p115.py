@@ -100,6 +100,7 @@ class Breaker:
 
     def __init__(self, cooldown: float = BREAKER_COOLDOWN, db: Optional[Database] = None,
                  has_open: Callable[[], bool] = lambda: False):
+        self.on_alert: Optional[Callable[[str], None]] = None
         self.cooldown = cooldown
         self.has_open = has_open
         self.tripped_at: Optional[float] = None  # 被限流的時間
@@ -142,13 +143,16 @@ class Breaker:
 
     def trip(self, reason: str, login: bool = False) -> None:
         with self._lock:
-            if not self.login_bad if login else self.tripped_at is None:
+            first = not self.login_bad if login else self.tripped_at is None
+            if first:
                 log.error("115 熔斷%s：%s", "（登入失效）" if login else "", reason)
             if login:
                 self.login_bad, self.login_reason = True, reason[:200]
             else:
                 self.tripped_at, self.reason = time.time(), reason[:200]
             self._save()
+        if first and self.on_alert:
+            self.on_alert("115 Cookie 登入失效，請重新掃碼登入。" if login else "115 觸發限流，背景工作已暫停。")
 
     def login_renewed(self) -> None:
         """換了 cookie：登入失效解除。限流是整個帳號、整個網路的事，重新登入不會好，冷卻期照算。"""
@@ -477,6 +481,7 @@ class P115Service:
             log.warning("取得 115 帳號資訊失敗", exc_info=True)
             return None
         if not data.get("state"):
+            self.breaker.inspect(data=data)
             return None
         info = data.get("data") or {}
         return {"user_id": info.get("user_id"), "user_name": info.get("user_name"), "vip": info.get("vip")}
@@ -530,6 +535,7 @@ class P115Service:
             out["error"] = str(exc)
             return out
         if not data.get("state") or not isinstance(data.get("data"), dict):
+            self.breaker.inspect(data=data)
             out["error"] = data.get("message") or data.get("error") or "cookie 已失效，請重新掃碼登入"
             return out
         d = data["data"]

@@ -1,4 +1,4 @@
-"""片頭片尾：從播放行為學出來，給播放器「跳過片頭」「跳過片尾」用。
+"""片頭片尾：整合手動設定、播放行為、匯入的章節和線上快取，給播放器使用。
 
 詳細說明見 docs/modules.md 的「embyserver/intro.py」。
 """
@@ -12,6 +12,8 @@ import time
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .db import Database
+from .intro_online import OnlineIntros
+from .mediainfo import MediaInfoStore
 from .textutil import title_match
 
 log = logging.getLogger(__name__)
@@ -30,6 +32,33 @@ MODES = ("auto", "manual", "none")  # 手動設定：照學的、用設定的值
 MAX_MANUAL_TICKS = 60 * 60 * TICK  # 手動設定的時間上限：片頭結束、片尾長度都不超過一小時
 SESSION_TTL = 6 * 3600
 MAX_SESSIONS = 2000
+MARKERS = ("IntroStart", "IntroEnd", "CreditsStart")
+
+
+def imported_marks(chapters: list) -> dict:
+    ticks = {}
+    for chapter in chapters:
+        kind = chapter.get("MarkerType")
+        if kind in MARKERS:
+            try:
+                value = int(chapter["StartPositionTicks"])
+            except (KeyError, ValueError, TypeError, OverflowError):
+                continue  # 旁檔中的壞標記不能影響其他章節
+            if value >= 0:
+                ticks.setdefault(kind, value)
+    marks = {}
+    if "IntroStart" in ticks and ticks["IntroStart"] < ticks.get("IntroEnd", 0):
+        marks["intro"] = (ticks["IntroStart"], ticks["IntroEnd"])
+    if "CreditsStart" in ticks:
+        marks["credits"] = ticks["CreditsStart"]
+    return marks
+
+
+def prune(db: Database) -> None:
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM intro_obs WHERE item_id NOT IN (SELECT id FROM items)")
+        conn.execute("DELETE FROM intro_manual WHERE season_id NOT IN (SELECT id FROM items)")
+        conn.execute("DELETE FROM intro_online WHERE item_id NOT IN (SELECT id FROM items)")
 
 
 def windows(runtime: int) -> Tuple[int, Optional[int]]:
@@ -44,6 +73,8 @@ class IntroLearner:
     def __init__(self, db: Database, config):
         self.db = db
         self.config = config
+        self.online = OnlineIntros(db, config)
+        self.media = MediaInfoStore(db)
         self._sessions: Dict[Tuple[str, int], dict] = {}
         self._lock = threading.Lock()
         self.clock: Callable[[], float] = time.monotonic
@@ -105,13 +136,28 @@ class IntroLearner:
 
     # ---------------- 用 ----------------
 
-    def marks_for(self, item, season: Optional[tuple] = None) -> dict:
-        """這一集的片頭 (start, end) 和片尾 start（ticks）；沒有的鍵不出現。手動設定優先於學到的值。
-        season：列表先一次查好的（那一季所有的紀錄, 手動設定），見 dto.Prefetch.intro_season；沒給就自己查。"""
+    def marks_for(self, item, season: Optional[tuple] = None, chapters=None, demand: bool = False) -> dict:
+        """片頭與片尾各自取手動、學習、匯入、線上中優先級最高的值。只有單集請求才排入線上查詢。"""
         if not self.enabled or item["type"] != "Episode":
             return {}
+        if chapters is None:
+            chapters = (self.media.get(item["path"]) or {}).get("chapters", [])
         manual = season[1] if season else self.manual(item["season_id"])
-        out = self.learned_for(item, season[0] if season else None)
+        out = imported_marks(chapters)
+        out.update(self.learned_for(item, season[0] if season else None))
+        if self.config.intro_online.enabled:
+            cached = season[2] if season else self.db.one("SELECT * FROM intro_online WHERE item_id=?", (item["id"],))
+            if cached and not cached["miss_until"]:
+                if cached["intro_end"] is not None:
+                    out.setdefault("intro", (cached["intro_start"], cached["intro_end"]))
+                if cached["credits_start"] is not None:
+                    out.setdefault("credits", cached["credits_start"])
+            elif demand and not manual and not out and (not cached or cached["miss_until"] <= time.time()):
+                self.online.queue.submit(item["id"], unique=True)
+        return self._apply_manual(item, manual, out)
+
+    @staticmethod
+    def _apply_manual(item, manual, out):
         if not manual:
             return out
         if manual["intro_mode"] == "manual":
@@ -156,9 +202,9 @@ class IntroLearner:
                 out["credits"] = max(0, runtime - int(statistics.median(tails)))
         return out
 
-    def chapters_for(self, item, season: Optional[tuple] = None) -> List[dict]:
+    def chapters_for(self, item, season: Optional[tuple] = None, chapters=None, demand: bool = False) -> List[dict]:
         """Emby 的章節標記。"""
-        marks = self.marks_for(item, season)
+        marks = self.marks_for(item, season, chapters, demand)
         out = []
         if "intro" in marks:
             s, e = marks["intro"]
@@ -172,7 +218,7 @@ class IntroLearner:
 
     def skipper_for(self, item, runtime: Optional[int] = None) -> dict:
         """Jellyfin Intro Skipper 外掛的格式（秒）。"""
-        marks = self.marks_for(item)
+        marks = self.marks_for(item, demand=True)
         runtime = runtime or int(item["runtime_ticks"] or 0)
 
         def seg(start: int, end: int) -> dict:
@@ -189,7 +235,7 @@ class IntroLearner:
 
     def segments_for(self, item) -> List[dict]:
         """Jellyfin 10.10 的 MediaSegments。"""
-        marks = self.marks_for(item)
+        marks = self.marks_for(item, demand=True)
         runtime = int(item["runtime_ticks"] or 0)
         out = []
         if "intro" in marks:
@@ -297,19 +343,21 @@ class IntroLearner:
         count = self.db.scalar
         return {
             "enabled": self.enabled,
+            "online": self.online.status(),
             "episodes": count("SELECT COUNT(DISTINCT item_id) FROM intro_obs"),
             "seasons": count("SELECT COUNT(DISTINCT i.season_id) FROM intro_obs o JOIN items i ON i.id=o.item_id"),
             "manual": count("SELECT COUNT(*) FROM intro_manual"),
         }
 
-    def clear(self, season_id: Optional[int] = None) -> int:
-        """清掉學到的紀錄（手動設定不動）。"""
-        if season_id:
-            return self.db.execute(
-                "DELETE FROM intro_obs WHERE item_id IN (SELECT id FROM items WHERE season_id=?)", (season_id,)
-            ).rowcount
-        return self.db.execute("DELETE FROM intro_obs").rowcount
+    def clear(self, season_id: Optional[int] = None, include_online: bool = False) -> int:
+        """清掉學到的紀錄與選取的線上快取，不動手動設定與影片旁檔。"""
+        where = " WHERE item_id IN (SELECT id FROM items WHERE season_id=?)" if season_id else ""
+        params = (season_id,) if season_id else ()
+        with self.db.transaction() as conn:
+            removed = conn.execute("DELETE FROM intro_obs" + where, params).rowcount
+            if include_online:
+                removed += conn.execute("DELETE FROM intro_online" + where, params).rowcount
+        return removed
 
     def prune(self) -> None:
-        self.db.execute("DELETE FROM intro_obs WHERE item_id NOT IN (SELECT id FROM items)")
-        self.db.execute("DELETE FROM intro_manual WHERE season_id NOT IN (SELECT id FROM items)")
+        prune(self.db)

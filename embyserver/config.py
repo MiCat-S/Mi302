@@ -167,6 +167,27 @@ class MediaInfoConfig:
 
 
 @dataclass
+class IntroOnlineConfig:
+    enabled: bool = False
+    theintrodb_key: str = ""
+    introdb_key: str = ""
+    skipdb_key: str = ""
+    proxy: str = ""  # 留空直連
+
+
+@dataclass
+class TelegramConfig:
+    enabled: bool = False
+    bot_token: str = ""
+    chat_id: str = ""
+    proxy: str = ""  # 留空沿用 server.update_proxy
+    notify_alerts: bool = True
+    notify_added: bool = True
+    added_favorites_only: bool = False
+    notify_sync_summary: bool = False
+
+
+@dataclass
 class ServerConfig:
     name: str = "Emby Server"
     host: str = "0.0.0.0"
@@ -178,6 +199,8 @@ class ServerConfig:
     chinese_people: bool = True  # 演職人員顯示中文名（經 MoviePilot 查 TMDB 別名，沒有再問 Wikidata）
     chinese_genres: bool = True  # 類型顯示中文（Action → 动作），繁體換成簡體
     intro_skip: bool = True  # 從播放行為學片頭片尾，給播放器「跳過片頭」用（不碰 115）
+    auto_mark_previous_watched: bool = False
+    auto_mark_previous_ratio: float = 0.5
     allow_download: bool = True  # 播放器的「下載」（/Items/{id}/Download）；關掉後播放器不顯示下載，直接打網址回 403
     allow_player_delete: bool = False  # 管理員在播放器刪除項目時，把對應的 115 原檔移到回收站
     update_check: bool = True  # 每 6 小時向 GitHub 查一次有沒有新版，有的話網頁上提示
@@ -196,6 +219,8 @@ class Config:
     moviepilot: MoviePilotConfig = field(default_factory=MoviePilotConfig)
     qbittorrent: QBittorrentConfig = field(default_factory=QBittorrentConfig)
     mediainfo: MediaInfoConfig = field(default_factory=MediaInfoConfig)
+    intro_online: IntroOnlineConfig = field(default_factory=IntroOnlineConfig)
+    telegram: TelegramConfig = field(default_factory=TelegramConfig)
     webdav: WebDAVConfig = field(default_factory=WebDAVConfig)
     aliyun: AliyunConfig = field(default_factory=AliyunConfig)
     # 設定檔的位置與讀取時的修改時間；網頁儲存時寫回這個檔案，檔案被手動改過時重新讀取
@@ -243,6 +268,8 @@ def _build(raw: dict) -> Config:
         moviepilot=_build_moviepilot(raw.get("moviepilot") or {}),
         qbittorrent=_make(QBittorrentConfig, raw.get("qbittorrent"), "qbittorrent"),
         mediainfo=_make(MediaInfoConfig, raw.get("mediainfo"), "mediainfo"),
+        intro_online=_make(IntroOnlineConfig, raw.get("intro_online"), "intro_online"),
+        telegram=_make(TelegramConfig, raw.get("telegram"), "telegram"),
         webdav=_make(WebDAVConfig, raw.get("webdav"), "webdav"),
         aliyun=_make(AliyunConfig, raw.get("aliyun"), "aliyun"),
     )

@@ -112,7 +112,7 @@ async def setup(request: Request):
 def _settings_view(request: Request, file_error: str = "") -> dict:
     st = state(request)
     return {
-        **settings.export_settings(st.config),
+        **settings.export_settings(st.config, mask=True),
         "port": st.config.server.port,
         "config_path": str(Path(st.config.path).resolve()) if st.config.path else "",
         "file_error": file_error,

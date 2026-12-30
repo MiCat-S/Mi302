@@ -104,15 +104,12 @@ def set_user_data(request: Request, ctx: AuthContext, item_id: str, **fields) ->
     if not row:
         raise HTTPException(status_code=404, detail="Item not found")
     owner = versions.owner(row)
+    columns = ", ".join(fields)
+    sets = ", ".join(f"{k}=excluded.{k}" for k in fields)
     st.db.execute(
-        "INSERT OR IGNORE INTO user_data(user_id, item_id) VALUES(?, ?)", (ctx.user_id, owner)
+        f"INSERT INTO user_data(user_id, item_id, {columns}) VALUES(?, ?, {','.join('?' for _ in fields)}) "
+        f"ON CONFLICT(user_id, item_id) DO UPDATE SET {sets}", (ctx.user_id, owner, *fields.values()),
     )
-    if fields:
-        sets = ", ".join(f"{k}=?" for k in fields)
-        st.db.execute(
-            f"UPDATE user_data SET {sets} WHERE user_id=? AND item_id=?",
-            (*fields.values(), ctx.user_id, owner),
-        )
     return user_data_dto(st.db, ctx.user_id, row)
 
 

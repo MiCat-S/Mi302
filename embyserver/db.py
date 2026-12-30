@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS items (
     community_rating REAL,
     official_rating TEXT,
     genres TEXT,
+    tags TEXT,
+    studios TEXT,
     provider_ids TEXT,
     index_number INTEGER,
     parent_index_number INTEGER,
@@ -99,6 +101,7 @@ CREATE TABLE IF NOT EXISTS user_data (
     play_count INTEGER DEFAULT 0,
     position_ticks INTEGER DEFAULT 0,
     is_favorite INTEGER DEFAULT 0,
+    hide_from_resume INTEGER NOT NULL DEFAULT 0,
     last_played TEXT,
     PRIMARY KEY (user_id, item_id)
 );
@@ -157,6 +160,16 @@ CREATE TABLE IF NOT EXISTS intro_obs (
     end_ticks INTEGER NOT NULL,
     at INTEGER NOT NULL,
     PRIMARY KEY (item_id, user_id, kind)
+);
+
+-- 線上庫命中時記 ticks，查無資料時只記下次可查的時間（Unix 秒）
+CREATE TABLE IF NOT EXISTS intro_online (
+    item_id INTEGER PRIMARY KEY,
+    source TEXT,
+    intro_start INTEGER,
+    intro_end INTEGER,
+    credits_start INTEGER,
+    miss_until INTEGER NOT NULL DEFAULT 0
 );
 
 -- 手動設定的片頭片尾，每一季一列；設了的季不用學到的值。
@@ -317,7 +330,10 @@ class Database:
 
     # 舊資料庫缺的欄位：CREATE TABLE IF NOT EXISTS 不會幫已存在的表加欄位
     # ep_from：集號從哪裡來（nfo、sxe = 標準檔名 S01E02、name = 其他檔名寫法（猜的）、none = 認不出來）
-    COLUMNS = {"items": {"search_text": "TEXT", "ep_from": "TEXT", "version_of": "INTEGER"}}
+    COLUMNS = {
+        "items": {"search_text": "TEXT", "ep_from": "TEXT", "version_of": "INTEGER", "tags": "TEXT", "studios": "TEXT"},
+        "user_data": {"hide_from_resume": "INTEGER NOT NULL DEFAULT 0"},
+    }
     # 用到上面這些欄位的索引，欄位補上之後才能建
     COLUMN_INDEXES = ["CREATE INDEX IF NOT EXISTS idx_items_epfrom ON items(ep_from)",
                       "CREATE INDEX IF NOT EXISTS idx_items_version ON items(version_of) WHERE version_of IS NOT NULL"]

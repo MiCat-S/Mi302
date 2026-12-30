@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import subtitles, versions
 from .db import Database
+from .intro import MARKERS
 from .mediainfo import default_audio_index, primary_video
 
 VIDEO_TYPES = {"Movie", "Episode"}
@@ -82,7 +83,7 @@ class Prefetch:
         # 要 People、MediaSources、Chapters 時才查（load_extras）；None = 沒查，照舊逐項查
         self.people: Optional[Dict[int, List[sqlite3.Row]]] = None
         self.media: Optional[Dict[int, List[MediaFile]]] = None
-        self._intro: Optional[Tuple[Dict[int, List[sqlite3.Row]], Dict[int, sqlite3.Row]]] = None
+        self._intro: Optional[tuple] = None
 
     def load_extras(self, db: Database, rows: List[sqlite3.Row], people: bool = False, media: bool = False,
                     intro: bool = False) -> None:
@@ -95,7 +96,7 @@ class Prefetch:
             for r in self.select(db, "SELECT p.*, n.zh FROM people p LEFT JOIN person_names n ON n.tmdbid=p.tmdbid "
                                       "WHERE p.item_id IN ({}) ORDER BY p.item_id, p.ord", sorted(ids)):
                 self.people.setdefault(r["item_id"], []).append(r)
-        if media:
+        if media or intro:
             self.media = media_files(db, rows)
         if intro:
             seasons = sorted({r["season_id"] for r in rows if r["type"] == "Episode" and r["season_id"]})
@@ -105,13 +106,16 @@ class Prefetch:
                 obs[r["season_id"]].append(r)
             manual = {r["season_id"]: r for r in self.select(db, "SELECT * FROM intro_manual WHERE season_id IN ({})",
                                                                seasons)}
-            self._intro = (obs, manual)
+            ids = [r["id"] for r in rows if r["type"] == "Episode"]
+            online = {r["item_id"]: r for r in self.select(db, "SELECT * FROM intro_online WHERE item_id IN ({})", ids)}
+            self._intro = (obs, manual, online)
 
-    def intro_season(self, item: sqlite3.Row) -> Optional[Tuple[List[sqlite3.Row], Optional[sqlite3.Row]]]:
-        """這一集所在的季：(那一季所有的片頭片尾紀錄, 手動設定)；沒先查好時是 None。"""
+    def intro_season(self, item: sqlite3.Row) -> Optional[tuple]:
+        """同季的觀察紀錄、手動設定與這一集的線上快取。"""
         if self._intro is None or item["season_id"] not in self._intro[0]:
             return None
-        return self._intro[0][item["season_id"]], self._intro[1].get(item["season_id"])
+        obs, manual, online = self._intro
+        return obs[item["season_id"]], manual.get(item["season_id"]), online.get(item["id"])
 
     @classmethod
     def select(cls, db: Database, sql: str, ids: List[int], before: Tuple = ()) -> List[sqlite3.Row]:
@@ -146,6 +150,7 @@ def user_data_dto(db: Database, user_id: Optional[str], item: sqlite3.Row,
     data: Dict[str, Any] = {
         "PlaybackPositionTicks": row["position_ticks"] if row else 0,
         "PlayCount": row["play_count"] if row else 0,
+        "HideFromResume": bool(row["hide_from_resume"]) if row else False,
         "IsFavorite": bool(row["is_favorite"]) if row else False,
         "Played": bool(row["played"]) if row else False,
         "Key": str(item["id"]),
@@ -390,7 +395,9 @@ def _common_fields(server_id: str, item: sqlite3.Row, can_download: bool, can_de
         if item[col] is not None:
             dto[key] = item[col]
     dto["Genres"] = json.loads(item["genres"]) if item["genres"] else []
-    dto["GenreItems"] = [{"Name": g, "Id": hashlib.md5(g.encode()).hexdigest()[:8]} for g in dto["Genres"]]
+    dto["Tags"] = json.loads(item["tags"] or "[]")
+    for key, values in (("GenreItems", dto["Genres"]), ("TagItems", dto["Tags"]), ("Studios", json.loads(item["studios"] or "[]"))):
+        dto[key] = [{"Name": name, "Id": hashlib.md5(name.encode()).hexdigest()[:8]} for name in values]
     dto["ProviderIds"] = json.loads(item["provider_ids"]) if item["provider_ids"] else {}
 
     if t in VIDEO_TYPES:
@@ -480,10 +487,12 @@ def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: O
             dto["Width"], dto["Height"] = video.get("Width"), video.get("Height")
         if sources[0].get("RunTimeTicks"):
             dto["RunTimeTicks"] = sources[0]["RunTimeTicks"]
-    # 媒體資訊裡的章節，加上學到的片頭片尾標記（Emby 的 MarkerType）
+    # 保留一般章節。單集的三種跳過標記由 marks_for 統一決定，避免旁檔裡的舊標記蓋過手動設定。
     chapters = list((info or {}).get("chapters") or [])
-    if intro is not None:
-        chapters += intro.chapters_for(item, prefetch.intro_season(item) if prefetch else None)
+    if intro is not None and item["type"] == "Episode":
+        season = prefetch.intro_season(item) if prefetch else None
+        marks = intro.chapters_for(item, season, chapters, demand=prefetch is None)
+        chapters = [c for c in chapters if c.get("MarkerType") not in MARKERS] + marks
     if chapters or with_media_sources:
         dto["Chapters"] = chapters
 

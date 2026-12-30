@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, get_type_hints
 
 from . import config_file, logs
-from .config import Config, LibraryConfig, PathRule, StrmTask, read_file
+from .config import Config, LibraryConfig, PathRule, ServerConfig, StrmTask, read_file
 from .db import Database
 
 log = logging.getLogger(__name__)
@@ -49,8 +49,11 @@ TASKS_META_KEY = "p115_strm_tasks"
 # 網頁可修改的欄位；port、host、data_dir 牽涉啟動方式，不開放在網頁改
 SERVER_FIELDS = (
     "name", "public_users", "log_level", "backup_keep", "chinese_people", "chinese_genres", "intro_skip", "allow_download",
+    "auto_mark_previous_watched", "auto_mark_previous_ratio",
     "allow_player_delete", "update_check", "update_proxy", "update_github_proxy",
 )
+MASK = "********"
+SECRET_FIELDS = {"intro_online": ("theintrodb_key", "introdb_key", "skipdb_key"), "telegram": ("bot_token",)}
 PROXY_SCHEMES = ("http://", "https://", "socks5://", "socks5h://")
 # 更新用的代理：欄位、名稱、要以什麼開頭、格式不對時的說明（網頁儲存和啟動時的檢查共用）
 UPDATE_PROXIES = (
@@ -80,8 +83,8 @@ class SettingsError(ValueError):
     pass
 
 
-def export_settings(config: Config) -> Dict[str, Any]:
-    return {
+def export_settings(config: Config, mask: bool = False) -> Dict[str, Any]:
+    result = {
         "server": {k: getattr(config.server, k) for k in SERVER_FIELDS},
         "libraries": [{"name": l.name, "type": l.type, "paths": list(l.paths)} for l in config.libraries],
         "p115": {
@@ -97,6 +100,8 @@ def export_settings(config: Config) -> Dict[str, Any]:
         },
         "qbittorrent": {k: getattr(config.qbittorrent, k) for k in QBITTORRENT_FIELDS},
         "mediainfo": {k: getattr(config.mediainfo, k) for k in MEDIAINFO_FIELDS},
+        "intro_online": vars(config.intro_online).copy(),
+        "telegram": vars(config.telegram).copy(),
         "webdav": {k: getattr(config.webdav, k) for k in WEBDAV_FIELDS},
         "aliyun": {k: getattr(config.aliyun, k) for k in ALIYUN_FIELDS},
         "redirect": {
@@ -104,13 +109,21 @@ def export_settings(config: Config) -> Dict[str, Any]:
             "path_rules": [r.to_dict() for r in config.redirect.path_rules],
         },
     }
+    if mask:
+        for section, keys in SECRET_FIELDS.items():
+            for key in keys:
+                if result[section][key]:
+                    result[section][key] = MASK
+            if "@" in str(result[section]["proxy"]):
+                result[section]["proxy"] = MASK
+    return result
 
 
 def _coerce(obj, name: str, value):
     """依 dataclass 欄位宣告的型別轉換網頁送來的值（看宣告而不是目前的值：float 欄位預設 0 時目前的值是 int）。"""
     kind = get_type_hints(type(obj)).get(name, str)
     if isinstance(value, (list, dict)):  # 不能默默變成字串 "[]" 或 True 存起來
-        raise SettingsError(f"{name} 的值不正確：{value}")
+        raise SettingsError(f"{name} 的值不正確")
     try:
         if kind is bool:
             if isinstance(value, str) and value.strip().lower() in TRUE_WORDS + FALSE_WORDS:
@@ -176,6 +189,20 @@ def _libraries(raw: list) -> List[LibraryConfig]:
     return out
 
 
+def apply_service(name: str, obj, values: dict) -> None:
+    """遮罩表示沿用已存金鑰；送空字串才清掉。儲存前測試也套用相同規則。"""
+    secrets = (*SECRET_FIELDS[name], "proxy")
+    keys = [k for k in vars(obj) if k not in secrets or values.get(k) != MASK]
+    _set_fields(obj, keys, values)
+    if obj.proxy and not obj.proxy.lower().startswith(PROXY_SCHEMES):
+        raise SettingsError(f"{name} 代理要以 http://、https://、socks5:// 或 socks5h:// 開頭")
+
+
+def _check_ratio(server) -> None:
+    if not 0.1 <= server.auto_mark_previous_ratio <= 0.95:
+        raise SettingsError("自動補標已看的播放比例要在 0.1 到 0.95 之間")
+
+
 def apply_settings(config: Config, raw: dict) -> None:
     """把網頁設定就地套用到 config；raw 可以只包含部分區塊。"""
     raw = raw or {}
@@ -187,10 +214,14 @@ def apply_settings(config: Config, raw: dict) -> None:
         _set_fields(config.server, SERVER_FIELDS, _section(raw, "server"))
         config.server.log_level = "debug" if str(config.server.log_level).lower() == "debug" else "info"
         config.server.backup_keep = max(0, min(config.server.backup_keep, 90))
+        _check_ratio(config.server)
         bad = _bad_proxies(config.server)
         if bad:
             _, label, how = bad[0]
             raise SettingsError(label + how)
+    for name in SECRET_FIELDS:
+        if name in raw:
+            apply_service(name, getattr(config, name), _section(raw, name))
     p115 = _section(raw, "p115")
     _set_fields(config.p115, P115_FIELDS, p115)
     if "strm" in p115:
@@ -350,6 +381,23 @@ def check_loaded(config: Config) -> List[str]:
     有錯的同步任務先不用（本機資料夾是相對路徑時，strm 會寫到、多餘的會從服務的工作目錄刪），格式不對的更新代理也先不用
     （直連）；其他的錯只記下來。都寫進日誌，網頁上方也會提示。"""
     config.problems[:] = _problems(config, drop_bad=True)
+    # YAML 也可能把 chat_id 寫成數字，開關或比例寫成字串。和網頁使用相同的轉型規則。
+    try:
+        _set_fields(config.server, ("auto_mark_previous_watched", "auto_mark_previous_ratio"), vars(config.server))
+        _check_ratio(config.server)
+    except SettingsError as exc:
+        if str(exc) not in config.problems:
+            config.problems.append(str(exc))
+        config.server.auto_mark_previous_watched = False
+        config.server.auto_mark_previous_ratio = ServerConfig.auto_mark_previous_ratio
+    for name in SECRET_FIELDS:
+        obj = getattr(config, name)
+        try:
+            apply_service(name, obj, vars(obj))
+        except SettingsError as exc:
+            if str(exc) not in config.problems:
+                config.problems.append(str(exc))
+            obj.enabled = False
     for problem in config.problems:
         log.error("設定檔有錯：%s", problem)
     return config.problems

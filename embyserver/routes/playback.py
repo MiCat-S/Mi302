@@ -48,6 +48,8 @@ def playback_info(item_id: str, request: Request, ctx: AuthContext = Depends(req
     if not row or row["type"] not in ("Movie", "Episode"):
         raise HTTPException(status_code=404, detail="Item not found")
     files = media_files(st.db, [row])[row["id"]]
+    if st.config.intro_online.enabled:
+        st.intro.marks_for(row, chapters=(files[0].info or {}).get("chapters", []), demand=True)
     if source_id:
         selected = [f for f in files if media_source_id(f.item) == source_id]
         if not selected:
@@ -179,6 +181,19 @@ def _ticks(value) -> Optional[int]:
         return None
 
 
+def _mark_previous(conn, server, user_id, row, runtime, pos) -> None:
+    season, episode = row["parent_index_number"], row["index_number"]
+    if not (server.auto_mark_previous_watched and row["type"] == "Episode" and runtime and runtime > 0
+            and pos >= runtime * server.auto_mark_previous_ratio and (season or 0) > 0 and (episode or 0) > 1):
+        return
+    conn.execute(
+        "INSERT INTO user_data(user_id,item_id,played) SELECT ?,id,1 FROM items "
+        "WHERE type='Episode' AND series_id=? AND parent_index_number=? AND index_number>0 AND index_number<? "
+        "ON CONFLICT(user_id,item_id) DO UPDATE SET played=1 WHERE COALESCE(played,0)=0",
+        (user_id, row["series_id"], season, episode),
+    )
+
+
 def _report(request: Request, ctx: AuthContext, body: dict, stopped: bool) -> Response:
     lb = {k.lower(): v for k, v in body.items()}
     item_id = lb.get("itemid") or q(request, "ItemId")
@@ -196,22 +211,26 @@ def _report(request: Request, ctx: AuthContext, body: dict, stopped: bool) -> Re
     except (TypeError, ValueError, OverflowError):
         # 沒帶位置（舊版 API 的開始播放一定不帶）：不知道播到哪，只記最後播放時間，不能把續播點清成 0，
         # 也不拿去學片頭（會把「從 0 跳到續播點」當成跳過片頭）
-        set_user_data(request, ctx, item_id, last_played=now_iso())
+        fields = {"last_played": now_iso()}
+        if not stopped:
+            fields["hide_from_resume"] = 0
+        set_user_data(request, ctx, item_id, **fields)
         return Response(status_code=204)
-    fields = {"last_played": now_iso(), "position_ticks": pos}
     source_id = lb.get("mediasourceid") or q(request, "MediaSourceId")
     playing = source_item(st.db, row, source_id) if source_id else row
     runtime = (playing["runtime_ticks"] if playing else None) or _ticks(lb.get("runtimeticks"))
     st.intro.report(ctx.user_id, row, pos, stopped)  # 從播放行為學片頭片尾
     finished = bool(stopped and runtime and pos >= runtime * WATCHED_RATIO)
-    if finished:
-        fields.update(played=1, position_ticks=0)
-    set_user_data(request, ctx, item_id, **fields)
-    if finished:
-        st.db.execute(
-            "UPDATE user_data SET play_count=play_count+1 WHERE user_id=? AND item_id=?",
-            (ctx.user_id, versions.owner(row)),
+    with st.db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO user_data(user_id,item_id,last_played,position_ticks,played,play_count) VALUES(?,?,?,?,?,?) "
+            "ON CONFLICT(user_id,item_id) DO UPDATE SET last_played=excluded.last_played, "
+            "position_ticks=excluded.position_ticks, hide_from_resume=0, played=MAX(played,excluded.played), "
+            "play_count=play_count+excluded.play_count",
+            (ctx.user_id, versions.owner(row), now_iso(), 0 if finished else pos, int(finished), int(finished)),
         )
+        if stopped:
+            _mark_previous(conn, st.config.server, ctx.user_id, row, runtime, pos)
     return Response(status_code=204)
 
 

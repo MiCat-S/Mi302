@@ -24,6 +24,7 @@ from .dupes import DupeFinder
 from .emptydirs import EmptyDirs
 from .intro import IntroLearner
 from .moviepilot import MoviePilot, library_series
+from .notify import Telegram
 from .offline115 import OfflineDownloads
 from .organize115 import Organizer
 from .reorganize import Reorganizer
@@ -78,6 +79,7 @@ def _after_sync(app: FastAPI, result) -> None:
     mp = st.moviepilot
     if result.new_files and mp.enabled and config.moviepilot.scrape_after_sync:
         mp.scrape(result.new_files, "sync")
+    st.notify.after_sync(result)
     if result.mode == FULL and config.moviepilot.fill_after_full_sync and mp.enabled:
         # 刮削完才有 tmdbid；每一季先向 TMDB 查已播出的集，缺集的季才建訂閱，齊全的不建
         shows = [s for s in library_series(st.db)[0] if s["tmdbid"]]
@@ -120,7 +122,8 @@ def stop_workers(app: FastAPI) -> None:
     會開別人工作的排前面：轉存分享、秒傳完會開整理，整理完會開同步，同步完會開探測、刮削、掃描。"""
     st = app.state
     stop_all([st.share, st.rapid, st.organizer, st.empty_dirs, st.reorganizer, st.dupes, st.strm_sync, st.moviepilot,
-              st.person_names, st.prober, st.scanner, st.backup, st.updater, st.qbittorrent])
+              st.person_names, st.prober, st.scanner, st.backup, st.updater, st.qbittorrent, st.intro.online.queue,
+              st.notify.queue])
 
 
 def close_app(app: FastAPI) -> None:
@@ -177,6 +180,9 @@ def create_app(config: Config, db_path: Optional[str] = None, scan_on_start: boo
     app.state.p115 = P115Service(
         db, config.p115.cookies, config.p115.app, config.p115.timeout, open_app_id=config.p115.open_app_id
     )
+    app.state.notify = Telegram(db, config)
+    app.state.p115.breaker.on_alert = app.state.notify.alert
+    app.state.p115.open.on_alert = app.state.notify.alert
     app.state.redirector = Redirector(config.redirect, app.state.p115)
     # /d/{pickcode} 這類轉址不用登入：同一個來源一分鐘取不到 10 次、所有來源加起來 60 次，就先不替它問 115
     app.state.link_guard = FailureLimiter(per_client=10, overall=60, window=60.0)
@@ -193,6 +199,7 @@ def create_app(config: Config, db_path: Optional[str] = None, scan_on_start: boo
         app.state.p115,
         config.p115.strm,
         on_done=lambda result: _after_sync(app, result),
+        on_alert=app.state.notify.alert,
         port=config.server.port,
     )
     app.state.dupes = DupeFinder(db, app.state.p115, app.state.strm_sync, scanner)  # 115 上的重複檔案

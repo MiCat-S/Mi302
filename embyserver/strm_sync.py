@@ -497,11 +497,13 @@ class StrmSync:
         cfg: P115StrmConfig,
         on_done: Optional[Callable[[SyncResult], None]] = None,
         port: int = 8096,
+        on_alert: Optional[Callable[[str], None]] = None,
     ):
         self.p115 = p115
         self.cfg = cfg
         self.port = port
         self.on_done = on_done
+        self.on_alert = on_alert
         self.result = self._load_last_result()  # 重新啟動前最後一次同步的結果，網頁才不會顯示「還沒同步過」
         self._lock = threading.Lock()
         self._http = httpx.Client(timeout=60, follow_redirects=True)
@@ -752,8 +754,12 @@ class StrmSync:
         """換掉這個任務等確認的清單；空的就是沒有要確認的了。"""
         key, paths = task_key(task), frozenset(paths)
         if paths:
+            previous = self._held.get(key)
             self._held[key] = HeldDeletes(key, paths, total, unknown)
             self._save_held()
+            # 清單 id 只取決於任務與路徑集合；同一份清單再次同步不重發。
+            if self.on_alert and (not previous or previous.paths != paths):
+                self.on_alert(f"115 同步｜{task.remote} 有 {len(paths)} 個 strm 待確認刪除，請到管理網頁檢查。")
         elif self._held.pop(key, None):
             self._save_held()
 

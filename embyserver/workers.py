@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import deque
 from typing import Callable, Iterable, List, Optional
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,48 @@ class Workers:
             else:
                 left.append("進行中的工作")
         return left
+
+
+class WorkQueue:
+    """有上限的單執行緒佇列。有工作才啟動，做完即退出；執行中的一筆留在隊首，方便去重。"""
+
+    def __init__(self, handle: Callable, limit: int):
+        self.workers = Workers()
+        self._handle = handle
+        self._limit = limit
+        self._queue = deque()
+        self._lock = threading.Lock()
+
+    def __len__(self):
+        return len(self._queue)
+
+    def submit(self, job, unique: bool = False) -> bool:
+        with self._lock:
+            if self.workers.halted or len(self) >= self._limit or (unique and job in self._queue):
+                return False
+            self._queue.append(job)
+            if len(self) == 1:
+                self.workers.start(self._drain)
+            return True
+
+    def stop(self) -> None:
+        self.workers.stop.set()
+
+    def _drain(self) -> None:
+        while True:
+            with self._lock:
+                if self.workers.halted:
+                    self._queue.clear()
+                    return
+                job = self._queue[0]
+            try:
+                self._handle(job)
+            except Exception:
+                log.exception("背景工作 %s 失敗", self._handle.__qualname__)
+            with self._lock:
+                self._queue.popleft()
+                if not self._queue:
+                    return
 
 
 def stop_all(services: Iterable, timeout: float = SHUTDOWN_WAIT) -> List[str]:

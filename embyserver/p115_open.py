@@ -12,7 +12,7 @@ import logging
 import secrets
 import threading
 import time
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
 import httpx
 
@@ -95,6 +95,7 @@ def _page(body: dict) -> Tuple[List[dict], object]:
 class P115OpenClient:
     def __init__(self, db: Database, app_id: str = "", timeout: float = 15.0, transport=None):
         self.db = db
+        self.on_alert: Optional[Callable[[str], None]] = None
         self.default_app_id = app_id
         self._client = GuardedClient(P115OpenError, timeout=timeout, transport=transport)
         self._sessions: Dict[str, tuple[str, str]] = {}  # uid -> (app_id, verifier)
@@ -173,7 +174,8 @@ class P115OpenClient:
                 data = self._post_form(REFRESH_TOKEN, {"refresh_token": latest["refresh_token"]})
             except P115OpenError as exc:
                 if exc.code in REFRESH_DEAD_CODES:
-                    self._replace_token(latest, None)
+                    if self._replace_token(latest, None) and self.on_alert:
+                        self.on_alert("115 開放平台授權失效，請重新掃碼授權。")
                     raise P115OpenAuthError("開放平台授權已失效，請重新掃碼", exc.code) from exc
                 raise P115OpenAuthError(f"開放平台 token 續期失敗：{exc}", exc.code) from exc
             if not data.get("access_token"):

@@ -282,7 +282,6 @@ def test_manual_settings_override_learning_and_search(tmp_path: Path):
 def test_season_list_stays_fast_on_a_big_library(tmp_path: Path):
     """幾萬集的媒體庫：片頭片尾的季清單不能對每一季逐一查（以前 4 萬多集要十幾秒，期間整個資料庫被佔住，網頁白屏）。"""
     import time
-    import types
 
     from embyserver.db import Database
     from embyserver.intro import IntroLearner
@@ -306,7 +305,7 @@ def test_season_list_stays_fast_on_a_big_library(tmp_path: Path):
             [(i, t, n, f"/tv/{i}", ser if t != "Series" else None, sea, idx) for i, t, n, ser, sea, idx in rows])
         db.conn.execute("INSERT INTO intro_obs VALUES(?,?,?,?,?,?)", (nid - 1, "u", "intro", 10 * TICK, 90 * TICK, 1))
         db.conn.commit()
-    intro = IntroLearner(db, types.SimpleNamespace(server=types.SimpleNamespace(intro_skip=True)))
+    intro = IntroLearner(db, config_from_dict({}))
     started = time.perf_counter()
     r = intro.seasons()
     assert time.perf_counter() - started < 1.0
