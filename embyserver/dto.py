@@ -6,10 +6,14 @@ import hashlib
 import json
 import os
 import sqlite3
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import subtitles, versions
 from .db import Database
-from .mediainfo import MediaInfoStore, default_audio_index, primary_video
+from .mediainfo import default_audio_index, primary_video
 
 VIDEO_TYPES = {"Movie", "Episode"}
 FOLDER_TYPES = {"CollectionFolder", "Series", "Season", "Folder"}
@@ -53,7 +57,7 @@ class Prefetch:
         self._user_data: Dict[int, sqlite3.Row] = {}
         if user_id:
             for r in self.select(db, "SELECT * FROM user_data WHERE user_id=? AND item_id IN ({})",
-                                  [r["id"] for r in rows], (user_id,)):
+                                  [versions.owner(r) for r in rows], (user_id,)):
                 self._user_data[r["item_id"]] = r
         related = {r["series_id"] for r in rows if r["type"] in ("Season", "Episode") and r["series_id"]}
         related |= {r["season_id"] for r in rows if r["type"] == "Episode" and r["season_id"]}
@@ -72,12 +76,12 @@ class Prefetch:
                                           f"AND COALESCE(u.played,0)=0 GROUP BY i.{col}", ids, (user_id,)):
                     self._unplayed[(kind, r["k"])] = r["c"]
         others = [i for kind, ids in by_type.items() if kind in FOLDER_TYPES - {"Series", "Season"} for i in ids]
-        for r in self.select(db, "SELECT parent_id AS k, COUNT(*) AS c FROM items WHERE parent_id IN ({}) AND id<>parent_id "
+        for r in self.select(db, "SELECT parent_id AS k, COUNT(*) AS c FROM items WHERE parent_id IN ({}) AND id<>parent_id AND version_of IS NULL "
                                   "GROUP BY parent_id", others):
             self._children[("", r["k"])] = r["c"]
         # 要 People、MediaSources、Chapters 時才查（load_extras）；None = 沒查，照舊逐項查
         self.people: Optional[Dict[int, List[sqlite3.Row]]] = None
-        self.media_info: Optional[Dict[str, Optional[dict]]] = None
+        self.media: Optional[Dict[int, List[MediaFile]]] = None
         self._intro: Optional[Tuple[Dict[int, List[sqlite3.Row]], Dict[int, sqlite3.Row]]] = None
 
     def load_extras(self, db: Database, rows: List[sqlite3.Row], people: bool = False, media: bool = False,
@@ -92,13 +96,7 @@ class Prefetch:
                                       "WHERE p.item_id IN ({}) ORDER BY p.item_id, p.ord", sorted(ids)):
                 self.people.setdefault(r["item_id"], []).append(r)
         if media:
-            paths = sorted({r["path"] for r in rows if r["type"] in VIDEO_TYPES})
-            self.media_info = dict.fromkeys(paths)
-            for r in self.select(db, "SELECT path, data FROM media_info WHERE path IN ({})", paths):
-                try:
-                    self.media_info[r["path"]] = json.loads(r["data"])
-                except ValueError:
-                    pass
+            self.media = media_files(db, rows)
         if intro:
             seasons = sorted({r["season_id"] for r in rows if r["type"] == "Episode" and r["season_id"]})
             obs: Dict[int, List[sqlite3.Row]] = {sid: [] for sid in seasons}
@@ -141,8 +139,9 @@ def user_data_dto(db: Database, user_id: Optional[str], item: sqlite3.Row,
                   prefetch: Optional[Prefetch] = None) -> Dict[str, Any]:
     row = None
     if user_id:
-        row = prefetch.user_data(item["id"]) if prefetch else db.one(
-            "SELECT * FROM user_data WHERE user_id=? AND item_id=?", (user_id, item["id"])
+        owner = versions.owner(item)
+        row = prefetch.user_data(owner) if prefetch else db.one(
+            "SELECT * FROM user_data WHERE user_id=? AND item_id=?", (user_id, owner)
         )
     data: Dict[str, Any] = {
         "PlaybackPositionTicks": row["position_ticks"] if row else 0,
@@ -176,7 +175,80 @@ def _child_count(db: Database, item: sqlite3.Row, prefetch: Optional[Prefetch] =
         return db.one("SELECT COUNT(*) AS c FROM items WHERE series_id=? AND type='Episode'", (item["id"],))["c"]
     if item["type"] == "Season":
         return db.one("SELECT COUNT(*) AS c FROM items WHERE season_id=? AND type='Episode'", (item["id"],))["c"]
-    return db.one("SELECT COUNT(*) AS c FROM items WHERE parent_id=? AND id<>?", (item["id"], item["id"]))["c"]
+    return db.one("SELECT COUNT(*) AS c FROM items WHERE parent_id=? AND id<>? AND version_of IS NULL", (item["id"], item["id"]))["c"]
+
+
+@dataclass
+class MediaFile:
+    item: sqlite3.Row
+    info: Optional[dict]
+    name: str = ""
+    size: Optional[int] = None
+    order: tuple = ()
+
+    def __post_init__(self):
+        stem = Path(self.item["path"]).stem
+        src = self.info["source"] if self.info else {}
+        self.size = self.item["size"] or src.get("Size")
+        q = versions.quality(self.info, stem)
+        res = q["res"]
+        self.order = (-(res or 0), -int(src.get("Bitrate") or 0), -int(self.size or 0), self.item["id"])
+        parts = []
+        if res:
+            parts.append("4K" if res == 2160 else f"{res}p")
+        if q["hdr"]:
+            parts.append("Dolby Vision" if q["hdr"] == "DolbyVision" else q["hdr"])
+        if q["codec"]:
+            parts.append(q["codec"])
+        if self.size:
+            parts.append(f"{self.size / 2**30:.1f} GB" if self.size >= 2**30 else f"{self.size / 2**20:.0f} MB")
+        self.name = " · ".join(parts) if self.info and parts else stem
+
+
+def media_files(db: Database, rows) -> Dict[int, List[MediaFile]]:
+    """整頁一次查齊版本和媒體資訊。舊連結點到非主版本，仍然只播放指定的那支。"""
+    groups = {r["id"]: [r] for r in rows if r["type"] in VIDEO_TYPES}
+    movies = [r["id"] for r in rows if r["type"] == "Movie"]
+    for row in Prefetch.select(db, "SELECT * FROM items WHERE version_of IN ({}) ORDER BY id", movies):
+        groups[row["version_of"]].append(row)
+    paths = [r["path"] for group in groups.values() for r in group]
+    infos = {r["path"]: json.loads(r["data"]) for r in Prefetch.select(
+        db, "SELECT path,data FROM media_info WHERE path IN ({})", paths)}
+    result = {}
+    for item_id, group in groups.items():
+        files = [MediaFile(r, infos.get(r["path"])) for r in group]
+        if len(files) > 1:
+            files.sort(key=lambda f: f.order)
+            names = Counter(f.name for f in files)
+            for f in files:
+                if names[f.name] > 1:
+                    f.name += " · " + Path(f.item["path"]).stem
+        result[item_id] = files
+    return result
+
+
+def source_item(db: Database, item, source_id: str):
+    """指定版本必須屬於目前這部影片。串流、下載、字幕和刪除共用這個判斷。"""
+    if not source_id or media_source_id(item) == source_id:
+        return item
+    if item["type"] == "Movie":
+        for row in db.query("SELECT * FROM items WHERE version_of=?", (item["id"],)):
+            if media_source_id(row) == source_id:
+                return row
+    return None
+
+
+def media_sources(item, files, resolve_remote, token, *, external: bool) -> list:
+    result = []
+    for f in files:
+        remote = resolve_remote(f.item) if resolve_remote else None
+        ms = media_source_dto(f.item, remote, token, f.info)
+        ms["Name"] = f.name
+        ms["ItemId"] = str(f.item["id"])
+        if external:
+            ms["MediaStreams"] += subtitles.external(Path(f.item["path"]), item["id"], ms["Id"], ms["MediaStreams"], token)
+        result.append(ms)
+    return result
 
 
 def media_source_dto(
@@ -221,7 +293,7 @@ def media_source_dto(
     }
     if info:
         src = info["source"]
-        ms["MediaStreams"] = src.get("MediaStreams") or []
+        ms["MediaStreams"] = subtitles.internal(info)
         if src.get("Container"):
             ms["Container"] = src["Container"]
         for key in ("Bitrate", "Size", "RunTimeTicks"):
@@ -389,22 +461,19 @@ def _folder_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, prefetc
 def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: Optional[str], with_media_sources: bool,
                   resolve_remote, intro, prefetch: Optional[Prefetch] = None) -> None:
     """影片的 MediaSources、媒體流、解析度和章節（含學到的片頭片尾標記）。"""
-    if prefetch is not None and prefetch.media_info is not None:
-        info = prefetch.media_info.get(item["path"])
-    else:
-        info = MediaInfoStore(db).get(item["path"])
+    groups = prefetch.media if prefetch and prefetch.media is not None else media_files(db, [item])
+    files = groups[item["id"]]
+    info = files[0].info
     if with_media_sources:
-        remote = resolve_remote(item) if resolve_remote else None
-        ms = media_source_dto(item, remote, token, info)
-        dto["MediaSources"] = [ms]
-        dto["MediaStreams"] = ms["MediaStreams"]
-        if info:
-            video = primary_video(info)
-            if video:
-                dto["Width"], dto["Height"] = video.get("Width"), video.get("Height")
-            dto["HasSubtitles"] = any(s.get("Type") == "Subtitle" for s in ms["MediaStreams"])
-            if not dto.get("RunTimeTicks") and ms.get("RunTimeTicks"):
-                dto["RunTimeTicks"] = ms["RunTimeTicks"]
+        sources = media_sources(item, files, resolve_remote, token, external=prefetch is None)
+        dto["MediaSources"] = sources
+        dto["MediaStreams"] = sources[0]["MediaStreams"]
+        dto["HasSubtitles"] = any(s.get("Type") == "Subtitle" for ms in sources for s in ms["MediaStreams"])
+        video = primary_video(info)
+        if video:
+            dto["Width"], dto["Height"] = video.get("Width"), video.get("Height")
+        if sources[0].get("RunTimeTicks"):
+            dto["RunTimeTicks"] = sources[0]["RunTimeTicks"]
     # 媒體資訊裡的章節，加上學到的片頭片尾標記（Emby 的 MarkerType）
     chapters = list((info or {}).get("chapters") or [])
     if intro is not None:

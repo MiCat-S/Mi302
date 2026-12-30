@@ -6,14 +6,15 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ... import player_delete
+from ... import player_delete, versions
 from ...auth import require_admin
+from ...dto import media_files
 from ...p115 import P115Busy, P115Error
 from ...reorganize import ReorgError
-from ...textutil import title_match
 from ..common import delete_targets, q, q_int, state
 from .common import json_body
 
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/web/api/library", dependencies=[Depends(require_admi
 def _choices(sync, rows) -> dict:
     """清單只查本機。整部劇不能刪時仍能勾選其中有對照的集。"""
     unavailable = player_delete.unavailable(sync)
-    valid = {} if unavailable else player_delete.selections(sync, rows)
+    valid = {} if unavailable else player_delete.file_selections(sync, rows)
     choices = {}
     for row in rows:
         reason = unavailable
@@ -34,10 +35,29 @@ def _choices(sync, rows) -> dict:
     return choices
 
 
+def _titles(st, rows) -> list:
+    groups = media_files(st.db, rows)
+    files = [f.item for group in groups.values() for f in group]
+    choices = _choices(st.strm_sync, [r for r in rows if r["type"] == "Series"] + files)
+    titles = []
+    for r in rows:
+        entry = {**choices[r["id"]], "type": r["type"], "year": r["year"], "library": r["library"],
+                 "episodes": r["episodes"]}
+        group = groups.get(r["id"], [])
+        if len(group) > 1:
+            entry["versions"] = [{**choices[f.item["id"]], "name": f.name, "file": Path(f.item["path"]).name,
+                                  "size": f.size} for f in group]
+            if not all(v["deletable"] for v in entry["versions"]):
+                entry.update(deletable=False, reason=player_delete.unavailable(st.strm_sync)
+                             or "有版本無法對應到 115 原檔，請展開挑選")
+        titles.append(entry)
+    return titles
+
+
 @router.get("/items")
 def library_items(request: Request):
     st = state(request)
-    where = ["i.type IN ('Movie','Series')"]
+    where = ["i.version_of IS NULL", "i.type IN ('Movie','Series')"]
     params = []
     kind = q(request, "type")
     if kind:
@@ -47,7 +67,7 @@ def library_items(request: Request):
         where.append("i.library_id=?")
         params.append(library)
     if term := q(request, "q"):
-        match, values = title_match(term, "i.name", "i.original_title", "i.search_text")
+        match, values = versions.title_filter(term)
         where.append(match)
         params += values
     condition = " AND ".join(where)
@@ -55,13 +75,12 @@ def library_items(request: Request):
     limit = min(max(q_int(request, "limit", 50), 1), 200)
     offset = max(q_int(request, "offset", 0), 0)
     rows = st.db.query(
-        "SELECT i.id, i.type, i.name, i.year, l.name AS library, "
+        "SELECT i.id, i.type, i.name, i.year, i.path, i.size, l.name AS library, "
         "(SELECT COUNT(*) FROM items e WHERE e.series_id=i.id AND e.type='Episode') AS episodes "
         f"FROM items i JOIN items l ON l.id=i.library_id WHERE {condition} ORDER BY i.sort_name,i.id LIMIT ? OFFSET ?",
         [*params, limit, offset])
-    choices = _choices(st.strm_sync, rows)
     libraries = st.db.query("SELECT id,name FROM items WHERE type='CollectionFolder' ORDER BY id")
-    return {"total": total, "items": [{**dict(r), **choices[r["id"]]} for r in rows],
+    return {"total": total, "items": _titles(st, rows),
             "libraries": [{"id": str(r["id"]), "name": r["name"]} for r in libraries]}
 
 
@@ -92,7 +111,8 @@ def preview(request: Request, body: dict = Depends(json_body)):
     if reason := player_delete.unavailable(st.strm_sync):
         raise HTTPException(status_code=409, detail=reason)
     try:
-        return st.reorganizer.preview_delete(delete_targets(st.db, body.get("ids")))
+        items = delete_targets(st.db, body.get("ids", []), body.get("versionIds", []))
+        return st.reorganizer.preview_delete(items)
     except (ReorgError, player_delete.DeleteConflict, P115Busy) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except P115Error as exc:

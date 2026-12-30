@@ -62,7 +62,21 @@ def allowed(st, user: dict, via_api_key: bool = False) -> bool:
 
 
 def selections(sync, items) -> dict:
-    """只查本機索引。整頁一起查，劇和季底下每一集都要有唯一的 115 對照才給 CanDelete。"""
+    """電影卡片包含全部版本。明確選取的 MovieFile 只核對那一支，劇和季則核對每一集。"""
+    movie_ids = [r["id"] for r in items if r["type"] == "Movie"]
+    copies = Prefetch.select(sync.p115.db, "SELECT id,type,version_of FROM items WHERE version_of IN ({}) ORDER BY id", movie_ids)
+    selected = file_selections(sync, [*items, *copies])
+    for row in copies:
+        primary = row["version_of"]
+        if row["id"] not in selected:
+            selected.pop(primary, None)
+        elif primary in selected:
+            selected[primary].extend(selected[row["id"]])
+    return {r["id"]: selected[r["id"]] for r in items if r["id"] in selected}
+
+
+def file_selections(sync, items) -> dict:
+    """只查本機索引。整頁一起查，每支影片都要有唯一的 115 對照。"""
     tasks = sync.tasks
     if not tasks:
         return {}
@@ -71,7 +85,7 @@ def selections(sync, items) -> dict:
     # remove_local 會沿著檔案 id 清掉每個任務的對照。跨任務重複的來源不能當成單一影片刪。
     selected = defaultdict(list)
     invalid = set()
-    for col, kinds in (("id", ("Movie", "Episode")), ("series_id", ("Series",)), ("season_id", ("Season",))):
+    for col, kinds in (("id", ("Movie", "MovieFile", "Episode")), ("series_id", ("Series",)), ("season_id", ("Season",))):
         ids = [r["id"] for r in items if r["type"] in kinds]
         sql = f"""
             WITH roots(task, prefix) AS (VALUES {roots})

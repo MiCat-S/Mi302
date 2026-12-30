@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS tokens (
 CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     library_id INTEGER,
+    version_of INTEGER,  -- 同部電影其他版本指向主項目；主項目和其他類型為 NULL
     parent_id INTEGER,
     type TEXT,
     collection_type TEXT,
@@ -101,6 +102,7 @@ CREATE TABLE IF NOT EXISTS user_data (
     last_played TEXT,
     PRIMARY KEY (user_id, item_id)
 );
+CREATE INDEX IF NOT EXISTS idx_user_data_item ON user_data(item_id);
 
 -- 115 同步產生的本機檔案：115 的檔案／資料夾 id → 任務本機資料夾底下的相對路徑。
 -- 生活事件只給 id，靠這張表找到移動、改名、刪除前的本機位置。
@@ -315,9 +317,10 @@ class Database:
 
     # 舊資料庫缺的欄位：CREATE TABLE IF NOT EXISTS 不會幫已存在的表加欄位
     # ep_from：集號從哪裡來（nfo、sxe = 標準檔名 S01E02、name = 其他檔名寫法（猜的）、none = 認不出來）
-    COLUMNS = {"items": {"search_text": "TEXT", "ep_from": "TEXT"}}
+    COLUMNS = {"items": {"search_text": "TEXT", "ep_from": "TEXT", "version_of": "INTEGER"}}
     # 用到上面這些欄位的索引，欄位補上之後才能建
-    COLUMN_INDEXES = ["CREATE INDEX IF NOT EXISTS idx_items_epfrom ON items(ep_from)"]
+    COLUMN_INDEXES = ["CREATE INDEX IF NOT EXISTS idx_items_epfrom ON items(ep_from)",
+                      "CREATE INDEX IF NOT EXISTS idx_items_version ON items(version_of) WHERE version_of IS NOT NULL"]
 
     def _ensure_columns(self) -> None:
         for table, cols in self.COLUMNS.items():

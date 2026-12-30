@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from .. import versions
 from ..auth import AuthContext, lower_query
 from ..dto import Prefetch, user_data_dto
 
@@ -102,27 +103,34 @@ def set_user_data(request: Request, ctx: AuthContext, item_id: str, **fields) ->
     row = st.db.get_item(item_id)
     if not row:
         raise HTTPException(status_code=404, detail="Item not found")
+    owner = versions.owner(row)
     st.db.execute(
-        "INSERT OR IGNORE INTO user_data(user_id, item_id) VALUES(?, ?)", (ctx.user_id, row["id"])
+        "INSERT OR IGNORE INTO user_data(user_id, item_id) VALUES(?, ?)", (ctx.user_id, owner)
     )
     if fields:
         sets = ", ".join(f"{k}=?" for k in fields)
         st.db.execute(
             f"UPDATE user_data SET {sets} WHERE user_id=? AND item_id=?",
-            (*fields.values(), ctx.user_id, row["id"]),
+            (*fields.values(), ctx.user_id, owner),
         )
     return user_data_dto(st.db, ctx.user_id, row)
 
 
-def delete_targets(db, ids) -> list:
+def delete_targets(db, ids, version_ids=()) -> list:
     """播放器和管理網頁刪除前都要查到每一個指定項目。"""
-    if not isinstance(ids, list) or not ids:
+    if not isinstance(ids, list) or not isinstance(version_ids, (list, tuple)) or not (ids or version_ids):
         raise HTTPException(status_code=400, detail="請指定要刪除的媒體庫項目編號")
-    ids = [str(i) for i in ids]
-    if any(not i.isdecimal() or len(i) > 19 or int(i) > 2**63 - 1 for i in ids):
+    values = [str(i) for i in (*ids, *version_ids)]
+    if any(not i.isdecimal() or len(i) > 19 or int(i) > 2**63 - 1 for i in values):
         raise HTTPException(status_code=400, detail="媒體庫項目編號格式不對")
-    keys = list(dict.fromkeys(map(int, ids)))
+    keys = list(dict.fromkeys(map(int, values)))
     items = Prefetch.select(db, "SELECT id, type, path FROM items WHERE id IN ({})", keys)
     if len(items) != len(keys):
         raise HTTPException(status_code=404, detail="找不到指定的媒體庫項目")
-    return items
+    if not version_ids:
+        return items
+    specific = set(map(int, version_ids))
+    if any(r["id"] in specific and r["type"] != "Movie" for r in items):
+        raise HTTPException(status_code=400, detail="選取版本只適用於電影")
+    specific.difference_update(map(int, ids))  # 同時選了整部電影時以整部為準
+    return [dict(r, type="MovieFile") if r["id"] in specific else r for r in items]

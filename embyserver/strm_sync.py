@@ -24,6 +24,7 @@ from urllib.parse import quote, unquote
 
 import httpx
 
+from . import subtitles
 from .config import P115StrmConfig, StrmTask
 from .db import Database
 from .filetypes import LIBRARY_VIDEO_EXTS, METADATA_EXTS, VIDEO_EXTS
@@ -235,17 +236,22 @@ def _sidecars(folder: Path, stem: str) -> List[Path]:
     """
     if not folder.is_dir():
         return []
-    files = [f for f in folder.iterdir() if f.is_file()]
+    entries = list(folder.iterdir())
+    files = [f for f in entries if f.is_file()]
     if any(f.stem == stem and f.suffix.lower() in VIDEO_EXTS for f in files):
         return []  # 同名的實體影片還在用這些檔案
     longer = [f.stem for f in files if f.suffix.lower() in LIBRARY_VIDEO_EXTS and f.stem != stem and f.stem.startswith(stem)]
     return [
         f for f in files
-        if _is_metadata(f) and _belongs(f.name, stem) and not any(_belongs(f.name, o) for o in longer)
-    ]
+        if _is_metadata(f) and f.suffix[1:].lower() not in subtitles.FORMATS
+        and _belongs(f.name, stem) and not any(_belongs(f.name, o) for o in longer)
+    ] + subtitles.matching(entries, stem)
 
 
 def _has_video(folder: Path) -> bool:
+    if folder.name.lower() in subtitles.FOLDERS and any(
+            p.suffix.lower() in LIBRARY_VIDEO_EXTS and p.is_file() for p in folder.parent.iterdir()):
+        return True  # 外掛字幕目錄裡沒有影片，但上層的影片還在用
     return any(p.suffix.lower() in LIBRARY_VIDEO_EXTS for p in folder.rglob("*") if p.is_file())
 
 
@@ -1667,7 +1673,9 @@ class StrmSync:
     def _move_sidecars(self, src: Path, dst: Path, replace: bool = False) -> None:
         """strm 改名或搬家時，X.nfo、X-poster.jpg 這些跟著改成新名字；已有同名檔的不動（replace 時換掉）。"""
         for f in _sidecars(src.parent, src.stem):
-            moved = dst.parent / (dst.stem + f.name[len(src.stem):])
+            folder = dst.parent / f.parent.relative_to(src.parent)
+            folder.mkdir(parents=True, exist_ok=True)
+            moved = folder / (dst.stem + f.name[len(src.stem):])
             if replace or not moved.exists():
                 shutil.move(str(f), str(moved))
 

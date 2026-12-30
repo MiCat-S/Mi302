@@ -22,7 +22,7 @@ from .mediainfo import MediaInfoStore
 from .p115 import P115Error, P115Incomplete, P115Service
 from .scanner import STANDARD_EPISODE, episode_match, parse_episode
 from .strm_sync import outer_roots, remote_root, task_key
-from .textutil import simplified
+from .versions import EDITION_RE, PART_RE, merge_history, normalized, owner, quality
 from .workers import Stopped, Workers
 
 log = logging.getLogger(__name__)
@@ -48,18 +48,6 @@ BIG_TYPES = {"movie": "type='Movie'", "episode": "type='Episode'", "none": "type
 # ---- 從檔名看出來的東西 ----
 # 年份：電影的檔名要有年份才算編號格式完整
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
-# 解析度、HDR、編碼（沒有媒體資訊時用）
-RES_RE = re.compile(r"(?<![0-9])(2160|1080|720|576|480)[pi](?![0-9])|(?<![a-z])(4k|uhd)(?![a-z])", re.I)
-DV_RE = re.compile(r"(?<![a-z])(dv|dovi|dolby[ ._-]?vision)(?![a-z])", re.I)
-HDR_RE = re.compile(r"(?<![a-z])(hdr10\+|hdr10|hdr)(?![a-z0-9])", re.I)
-CODEC_RE = {"HEVC": re.compile(r"x265|h\.?265|hevc", re.I), "H264": re.compile(r"x264|h\.?264|avc", re.I),
-            "AV1": re.compile(r"(?<![a-z])av1(?![a-z0-9])", re.I)}
-# 版本：版本名不同的是不同剪輯，分開算
-EDITION_RE = re.compile(
-    r"director'?s[ ._-]?cut|extended|unrated|uncut|theatrical|imax|remaster(?:ed)?|criterion|"
-    r"导演剪辑|導演剪輯|加长|加長|未删减|未刪減|完整版|特别版|特別版", re.I)
-# 分段檔：CD1、Disc 2、Part 3……同一部片的不同段，不是重複
-PART_RE = re.compile(r"(?:^|[ ._\-\[(])(?:cd|dvd|disc|disk|part|pt)[ ._-]?\d{1,2}(?=[ ._\-\])]|$)", re.I)
 # 多集：一個檔案好幾集（E01E02、E01-E02、E01-02），不算不同版本
 MULTI_EP_RE = re.compile(r"[Ee]\d{1,4}[ ._]?[-~]?[ ._]?[Ee]\d{1,4}|[Ee]\d{1,3}-\d{1,3}(?![0-9p])")
 
@@ -123,42 +111,6 @@ def exact_order(local: Optional[str], name: str, mtime: Optional[int], fid: int)
     return (0 if local else 1, 0 if name_complete(name) else 1, mtime or 0, fid)
 
 
-def _norm(text: str) -> str:
-    return re.sub(r"[\W_]+", "", simplified(text or "").lower())
-
-
-def quality(info: Optional[dict], name: str) -> dict:
-    """一個版本的畫質：先看媒體資訊，沒有的部分從檔名猜。res 是解析度等級（2160、1080……），寬銀幕看寬度。"""
-    q: dict = {"res": None, "hdr": None, "codec": None, "audio": None, "audios": 0, "subtitles": 0,
-               "from": "mediainfo" if info else "filename"}
-    if info:
-        streams = info["source"].get("MediaStreams") or []
-        video = next((st for st in streams if st.get("Type") == "Video"), None)
-        if video:
-            w, h = int(video.get("Width") or 0), int(video.get("Height") or 0)
-            q["res"] = 2160 if w >= 3200 else 1080 if w >= 1800 else 720 if w >= 1200 else (h or None)
-            ext, vr = video.get("ExtendedVideoType"), video.get("VideoRange")
-            q["hdr"] = ext if ext and ext != "None" else (vr if vr and vr != "SDR" else None)
-            q["codec"] = (video.get("Codec") or "").upper() or None
-        audios = [st for st in streams if st.get("Type") == "Audio"]
-        q["audios"] = len(audios)
-        if audios:
-            a = audios[0]
-            channels = a.get("ChannelLayout") or (f"{a['Channels']}ch" if a.get("Channels") else "")
-            q["audio"] = " ".join(x for x in ((a.get("Codec") or "").upper(), channels) if x) or None
-        q["subtitles"] = sum(1 for st in streams if st.get("Type") == "Subtitle")
-    if not q["res"]:
-        m = RES_RE.search(name)
-        if m:
-            q["res"] = 2160 if m.group(2) else int(m.group(1))
-    if not q["hdr"]:
-        hdr = HDR_RE.search(name)
-        q["hdr"] = "DolbyVision" if DV_RE.search(name) else (hdr.group(1).upper() if hdr else None)
-    if not q["codec"]:
-        q["codec"] = next((c for c, rx in CODEC_RE.items() if rx.search(name)), None)
-    return q
-
-
 def _version_key(it, name: str) -> Optional[Tuple[str, str]]:
     """媒體庫項目 → (分組的鍵, 顯示的片名)；分段檔、一個檔案好幾集、集號不確定的回傳 None（不比）。
 
@@ -185,13 +137,13 @@ def _version_key(it, name: str) -> Optional[Tuple[str, str]]:
         if tmdb:
             key = f"movie:tmdb:{tmdb}"
         elif it["name"] and it["year"]:
-            key = f"movie:name:{_norm(it['name'])}|{it['year']}"
+            key = f"movie:name:{normalized(it['name'])}|{it['year']}"
         else:
             return None
         title = f"{it['name']} ({it['year']})" if it["year"] else it["name"]
     edition = EDITION_RE.search(name)
     if edition:
-        key += "|" + _norm(edition.group())
+        key += "|" + normalized(edition.group())
         title += f"（{edition.group()}）"
     return key, title
 
@@ -687,11 +639,11 @@ class DupeFinder:
         return {"items": items, "total": stats["c"], "size": stats["s"]}
 
     def _member(self, m) -> dict:
-        item = self.db.one("SELECT id, type, name, series_id FROM items WHERE path=?", (m["local"],)) if m["local"] else None
+        item = self.db.one("SELECT id, type, name, series_id, version_of FROM items WHERE path=?", (m["local"],)) if m["local"] else None
         series = self.db.one("SELECT name FROM items WHERE id=?", (item["series_id"],)) if item and item["series_id"] else None
         watched = self.db.one(
             "SELECT COUNT(*) AS c FROM user_data WHERE item_id=? AND (played=1 OR position_ticks>0 OR is_favorite=1)",
-            (item["id"],),
+            (owner(item),),
         )["c"] if item else 0
         return {
             "file_id": m["file_id"], "name": m["name"], "path": m["path"], "mtime": m["mtime"], "keep": bool(m["keep"]),
@@ -931,26 +883,8 @@ class DupeFinder:
 
     def _move_user_data(self, src_path: str, dst_path: str) -> None:
         """刪掉的那份上的觀看紀錄（看過、進度、收藏）併到保留的那份，每個使用者分開算。"""
-        src = self.db.one("SELECT id FROM items WHERE path=?", (src_path,))
-        dst = self.db.one("SELECT id FROM items WHERE path=?", (dst_path,))
-        if not src or not dst or src["id"] == dst["id"]:
-            return
-        for r in self.db.query("SELECT * FROM user_data WHERE item_id=?", (src["id"],)):
-            mine = self.db.one("SELECT * FROM user_data WHERE user_id=? AND item_id=?", (r["user_id"], dst["id"]))
-            if not mine:
-                self.db.execute(
-                    "INSERT INTO user_data(user_id, item_id, played, play_count, position_ticks, is_favorite, last_played) "
-                    "VALUES(?,?,?,?,?,?,?)",
-                    (r["user_id"], dst["id"], r["played"], r["play_count"], r["position_ticks"], r["is_favorite"],
-                     r["last_played"]),
-                )
-                continue
-            newer = (r["last_played"] or "") > (mine["last_played"] or "")  # 續播點用最近看的那一份
-            self.db.execute(
-                "UPDATE user_data SET played=?, play_count=?, position_ticks=?, is_favorite=?, last_played=? "
-                "WHERE user_id=? AND item_id=?",
-                (max(r["played"] or 0, mine["played"] or 0), (r["play_count"] or 0) + (mine["play_count"] or 0),
-                 r["position_ticks"] if newer else mine["position_ticks"], max(r["is_favorite"] or 0, mine["is_favorite"] or 0),
-                 max(r["last_played"] or "", mine["last_played"] or "") or None, r["user_id"], dst["id"]),
-            )
-
+        with self.db.transaction() as conn:
+            src = conn.execute("SELECT id,version_of FROM items WHERE path=?", (src_path,)).fetchone()
+            dst = conn.execute("SELECT id,version_of FROM items WHERE path=?", (dst_path,)).fetchone()
+            if src and dst and owner(src) != owner(dst):
+                merge_history(conn, owner(src), owner(dst))

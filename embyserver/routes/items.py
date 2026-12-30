@@ -11,13 +11,12 @@ from typing import Any, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
-from .. import player_delete
+from .. import player_delete, versions
 from ..auth import AuthContext, now_iso, require_admin, require_user
-from ..dto import Prefetch, episode_fallback_image, item_dto, media_source_id, query_result, user_data_dto
+from ..dto import Prefetch, episode_fallback_image, item_dto, query_result, source_item, user_data_dto
 from ..p115 import P115Busy, P115Error, P115NotFound
 from ..reorganize import ReorgError
 from ..scanner import image_ext
-from ..textutil import title_match
 from .common import SHELF_LIMIT, as_user, delete_targets, paging, q, q_bool, q_int, q_list, set_user_data, state
 
 log = logging.getLogger(__name__)
@@ -158,7 +157,7 @@ def selectable_media_folders(request: Request, ctx: AuthContext = Depends(requir
 
 @router.get("/items/counts")
 def item_counts(request: Request, ctx: AuthContext = Depends(require_user)):
-    rows = state(request).db.query("SELECT type, COUNT(*) AS c FROM items GROUP BY type")
+    rows = state(request).db.query("SELECT type, COUNT(*) AS c FROM items WHERE version_of IS NULL GROUP BY type")
     counts = {r["type"]: r["c"] for r in rows}
     return {
         "MovieCount": counts.get("Movie", 0),
@@ -215,6 +214,8 @@ def _query_items(request: Request, ctx: AuthContext) -> dict:
     if scope is None:
         return query_result([], 0)
     where, params = scope
+    if not q(request, "Ids"):
+        where.append("i.version_of IS NULL")
     _person_filter(request, st, where, params)
     persons = []
     if "person" in types:
@@ -303,7 +304,7 @@ def _item_filters(request: Request, types: List[str], where: List[str], params: 
         where.append(("i.type IN " if q_bool(request, "IsFolder") else "i.type NOT IN ") + folder_types)
     term = q(request, "SearchTerm")
     if term:
-        sql, more = title_match(term, "i.name", "i.original_title", "i.search_text")
+        sql, more = versions.title_filter(term)
         where.append(sql)
         params += more
     starts = q(request, "NameStartsWith")
@@ -368,7 +369,7 @@ def latest(user_id: str, request: Request, ctx: AuthContext = Depends(require_us
     limit = paging(request, 20, SHELF_LIMIT)[1]
     parent_id = q(request, "ParentId")
     params: List[Any] = []
-    where = "i.type IN ('Movie','Series')"
+    where = "i.version_of IS NULL AND i.type IN ('Movie','Series')"
     if parent_id:
         where += " AND i.library_id=?"
         params.append(int(parent_id) if parent_id.isdecimal() else -1)
@@ -393,7 +394,7 @@ def resume(user_id: str, request: Request, ctx: AuthContext = Depends(require_us
     limit = paging(request, 20, SHELF_LIMIT)[1]
     rows = st.db.query(
         "SELECT i.* FROM items i JOIN user_data u ON u.item_id=i.id AND u.user_id=? "
-        "WHERE u.position_ticks>0 AND u.played=0 AND i.type IN ('Movie','Episode') "
+        "WHERE i.version_of IS NULL AND u.position_ticks>0 AND u.played=0 AND i.type IN ('Movie','Episode') "
         "ORDER BY u.last_played DESC LIMIT ?",
         (ctx.user_id, limit),
     )
@@ -463,9 +464,12 @@ def _player_delete(request: Request, ctx: AuthContext, ids: List[str], preview: 
         raise HTTPException(status_code=403, detail="請用管理員帳號登入、開啟播放器刪除並確認 115 掃碼登入有效")
     items = delete_targets(st.db, ids)
     source_id = q(request, "MediaSourceId")
-    if source_id and (len(items) != 1 or items[0]["type"] not in ("Movie", "Episode")
-                      or source_id != media_source_id(items[0])):
-        raise HTTPException(status_code=409, detail="找不到指定的影片版本，請重新整理")
+    if source_id:
+        selected = source_item(st.db, items[0], source_id) if len(items) == 1 else None
+        if not selected or selected["type"] not in ("Movie", "Episode"):
+            raise HTTPException(status_code=409, detail="找不到指定的影片版本，請重新整理")
+        if selected["type"] == "Movie":
+            items = [dict(selected, type="MovieFile")]
     try:
         if preview:
             files, _ = player_delete.verified(st.strm_sync, items)
@@ -595,13 +599,13 @@ def mark_played(request: Request, ctx: AuthContext, item_id: str, played: bool) 
                 "INSERT INTO user_data(user_id, item_id, played, position_ticks, last_played, play_count) "
                 "VALUES(?,?,1,0,?,1) ON CONFLICT(user_id, item_id) DO UPDATE SET played=1, position_ticks=0, "
                 "last_played=excluded.last_played, play_count=COALESCE(user_data.play_count,0)+1",
-                [(ctx.user_id, t["id"], now_iso()) for t in targets],
+                [(ctx.user_id, versions.owner(t), now_iso()) for t in targets],
             )
         else:  # 播放次數、最後播放時間照舊
             conn.executemany(
                 "INSERT INTO user_data(user_id, item_id, played, position_ticks) VALUES(?,?,0,0) "
                 "ON CONFLICT(user_id, item_id) DO UPDATE SET played=0, position_ticks=0",
-                [(ctx.user_id, t["id"]) for t in targets],
+                [(ctx.user_id, versions.owner(t)) for t in targets],
             )
     return user_data_dto(st.db, ctx.user_id, row)
 

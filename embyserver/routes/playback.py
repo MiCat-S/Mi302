@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import mimetypes
+import subprocess
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
@@ -13,9 +14,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import logs
+from .. import logs, subtitles, versions
 from ..auth import AuthContext, now_iso, require_user
-from ..dto import media_source_dto
+from ..dto import media_files, media_source_id, media_sources, source_item
 from ..mediainfo import MediaInfoStore
 from ..p115 import P115Error
 from .common import as_user, q, q_int, set_user_data, state
@@ -32,23 +33,33 @@ NON_MEDIA_NAMES = {
 }
 
 
+async def _source_id(request: Request):
+    source_id = q(request, "MediaSourceId")
+    if not source_id and request.method == "POST":
+        body = await _json_body(request)
+        source_id = next((v for k, v in body.items() if k.lower() == "mediasourceid"), None)
+    return source_id
+
+
 @router.api_route("/items/{item_id}/playbackinfo", methods=["GET", "POST"])
-def playback_info(item_id: str, request: Request, ctx: AuthContext = Depends(require_user)):
+def playback_info(item_id: str, request: Request, ctx: AuthContext = Depends(require_user), source_id=Depends(_source_id)):
     st = state(request)
     row = st.db.get_item(item_id)
     if not row or row["type"] not in ("Movie", "Episode"):
         raise HTTPException(status_code=404, detail="Item not found")
-    remote = st.redirector.display_target(row, str(request.base_url))
-    # 有媒體資訊（X-mediainfo.json）時一起回傳，播放器不必自己探測就知道解析度、音軌、字幕軌
-    info = MediaInfoStore(st.db).get(row["path"])
-    ms = media_source_dto(row, remote, ctx.token, info)
-    if not info and row["is_strm"]:
-        st.prober.enqueue(row["path"])  # 打開即探測：排進背景，不等；下次打開就有
-    ms_id = q(request, "MediaSourceId")
-    if ms_id and ms_id != ms["Id"]:
-        log.debug("PlaybackInfo MediaSourceId 不符：%s", ms_id)
+    files = media_files(st.db, [row])[row["id"]]
+    if source_id:
+        selected = [f for f in files if media_source_id(f.item) == source_id]
+        if not selected:
+            log.debug("PlaybackInfo 的 MediaSourceId 已過期，使用預設版本：%s", source_id)
+        else:
+            files = selected
+    for f in files:
+        if not f.info and f.item["is_strm"]:
+            st.prober.enqueue(f.item["path"])
+    base = str(request.base_url)
     return {
-        "MediaSources": [ms],
+        "MediaSources": media_sources(row, files, lambda r: st.redirector.display_target(r, base), ctx.token, external=True),
         "PlaySessionId": f"{item_id}-{ctx.user_id[:8]}",
     }
 
@@ -63,6 +74,16 @@ def _stream(item_id: str, name: str, request: Request):
     if not row or row["type"] not in ("Movie", "Episode"):
         raise HTTPException(status_code=404, detail="Item not found")
 
+    source_id = q(request, "MediaSourceId")
+    if source_id:
+        selected = source_item(st.db, row, source_id)
+        if selected:
+            row = selected
+        else:
+            log.debug("串流的 MediaSourceId 已過期，使用預設版本：%s", source_id)
+            source_id = None
+    if not source_id and row["type"] == "Movie" and not row["version_of"]:
+        row = media_files(st.db, [row])[row["id"]][0].item
     if row["is_strm"]:
         headers = {k.lower(): v for k, v in request.headers.items()}
         try:
@@ -102,6 +123,38 @@ def item_download(item_id: str, request: Request, ctx: AuthContext = Depends(req
     if not state(request).config.server.allow_download:
         raise HTTPException(status_code=403, detail="下載功能已關閉")
     return _stream(item_id, "stream", request)
+
+
+@router.api_route("/videos/{item_id}/{source_id}/subtitles/{index}/stream.{fmt}", methods=["GET", "HEAD"])
+@router.api_route("/items/{item_id}/{source_id}/subtitles/{index}/stream.{fmt}", methods=["GET", "HEAD"])
+@router.api_route("/videos/{item_id}/{source_id}/subtitles/{index}/{start_ticks}/stream.{fmt}", methods=["GET", "HEAD"])
+@router.api_route("/items/{item_id}/{source_id}/subtitles/{index}/{start_ticks}/stream.{fmt}", methods=["GET", "HEAD"])
+def subtitle_stream(item_id: str, source_id: str, index: int, fmt: str, request: Request,
+                    start_ticks: int = 0, ctx: AuthContext = Depends(require_user)):
+    """路徑只接受項目、來源和軌號，再依影片所在位置找字幕。不能由請求直接指定檔案路徑。"""
+    st = state(request)
+    item = st.db.get_item(item_id)
+    if not item or item["type"] not in ("Movie", "Episode") or fmt not in subtitles.FORMATS:
+        raise HTTPException(status_code=404, detail="Subtitle not found")
+    row = source_item(st.db, item, source_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Media source not found")
+    streams = subtitles.internal(MediaInfoStore(st.db).get(row["path"]))
+    path = dict(subtitles.tracks(Path(row["path"]), streams)).get(index)
+    if not path:
+        raise HTTPException(status_code=404, detail="Subtitle not found")
+    start = start_ticks or q_int(request, "StartPositionTicks", 0)
+    if start < 0:
+        raise HTTPException(status_code=400, detail="StartPositionTicks 不可為負值")
+    if not start and path.suffix[1:].lower() == fmt:
+        return FileResponse(path, media_type=subtitles.MIME[fmt])
+    try:
+        data = subtitles.convert(path, fmt, start, st.config.mediainfo)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=f"找不到 {exc.filename}，轉換字幕需要 ffmpeg") from exc
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(status_code=422, detail=f"字幕轉換失敗：{exc}") from exc
+    return Response(data, media_type=subtitles.MIME[fmt])
 
 
 # ---------------- 播放進度 ----------------
@@ -146,7 +199,9 @@ def _report(request: Request, ctx: AuthContext, body: dict, stopped: bool) -> Re
         set_user_data(request, ctx, item_id, last_played=now_iso())
         return Response(status_code=204)
     fields = {"last_played": now_iso(), "position_ticks": pos}
-    runtime: Optional[int] = row["runtime_ticks"] or _ticks(lb.get("runtimeticks"))
+    source_id = lb.get("mediasourceid") or q(request, "MediaSourceId")
+    playing = source_item(st.db, row, source_id) if source_id else row
+    runtime = (playing["runtime_ticks"] if playing else None) or _ticks(lb.get("runtimeticks"))
     st.intro.report(ctx.user_id, row, pos, stopped)  # 從播放行為學片頭片尾
     finished = bool(stopped and runtime and pos >= runtime * WATCHED_RATIO)
     if finished:
@@ -155,7 +210,7 @@ def _report(request: Request, ctx: AuthContext, body: dict, stopped: bool) -> Re
     if finished:
         st.db.execute(
             "UPDATE user_data SET play_count=play_count+1 WHERE user_id=? AND item_id=?",
-            (ctx.user_id, row["id"]),
+            (ctx.user_id, versions.owner(row)),
         )
     return Response(status_code=204)
 

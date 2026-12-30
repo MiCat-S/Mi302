@@ -20,7 +20,7 @@ def scan_status(request: Request, ctx: AuthContext = Depends(require_admin)):
     st = state(request)
     rows = st.db.query(
         "SELECT l.name, COUNT(i.id) AS c FROM items l LEFT JOIN items i "
-        "ON i.library_id=l.id AND i.type IN ('Movie','Series','Episode') "
+        "ON i.library_id=l.id AND i.version_of IS NULL AND i.type IN ('Movie','Series','Episode') "
         "WHERE l.type='CollectionFolder' GROUP BY l.id"
     )
     counts = {r["name"]: r["c"] for r in rows}

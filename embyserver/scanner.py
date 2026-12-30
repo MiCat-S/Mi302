@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 from urllib.parse import unquote
 
+from . import versions
 from .config import Config, LibraryConfig
 from .db import Database
 from .filetypes import IMAGE_EXTS, LIBRARY_VIDEO_EXTS
@@ -322,6 +323,9 @@ class Scanner:
         self.config = config
         self._lock = threading.Lock()
         self._full_waiting = False
+        self._movies_changed = False
+        with db.transaction() as conn:  # 升級後不必等重新掃描
+            versions.rebuild(conn)
         self.scanning = False
         self.finished_at = 0.0  # 上次掃描完成的時間
         self.current = ""  # 正在掃描什麼範圍，給網頁顯示
@@ -405,7 +409,7 @@ class Scanner:
         if "genres" in fields and self.config.server.chinese_genres and isinstance(fields["genres"], list):
             fields["genres"] = localize_genres(fields["genres"])
         for key in ("genres", "provider_ids"):
-            if key in fields and not isinstance(fields[key], str):
+            if fields.get(key) is not None and not isinstance(fields[key], str):
                 fields[key] = json.dumps(fields[key], ensure_ascii=False)
         fields["seen_scan"] = 1
         if fields.get("type") in ("Movie", "Series"):
@@ -466,6 +470,10 @@ class Scanner:
         self.expected = 0
 
     def _end(self) -> None:
+        if self._movies_changed:
+            with self.db.transaction() as conn:
+                versions.rebuild(conn)
+            self._movies_changed = False
         self.last = {"what": self.current, "finished": time.time(), "touched": self.touched, "stopped": self.stopped}
         self.scanning = False
         self.current = ""
@@ -476,7 +484,10 @@ class Scanner:
         return self.db.one(f"SELECT COUNT(*) AS c FROM items WHERE type<>'CollectionFolder' AND {where}", params)["c"]
 
     def _delete_unseen(self, where: str = "1=1", params: Tuple = ()) -> int:
-        removed = self.db.execute(f"DELETE FROM items WHERE seen_scan=0 AND {where}", params).rowcount
+        with self.db.transaction() as conn:
+            removed = conn.execute(f"DELETE FROM items WHERE seen_scan=0 AND {where}", params).rowcount
+            if removed:
+                versions.promote(conn)
         if removed:
             self._after_delete()
         return removed
@@ -578,6 +589,7 @@ class Scanner:
                     c.executemany(f"DELETE FROM items WHERE id=? AND NOT EXISTS "
                                   f"(SELECT 1 FROM items child WHERE child.{column}=items.id AND child.type='Episode') "
                                   f"AND type=?", [(i, "Season" if column == "season_id" else "Series") for i in parents])
+                versions.promote(c)
             self._after_delete()
 
     def scan_paths(self, paths: Iterable[str]) -> None:
@@ -778,6 +790,8 @@ class Scanner:
             "logo_image": find_image(folder, logo_stems),
             "date_modified": _iso(st.st_mtime),
         }
+        self._movies_changed = True
+        fields["provider_ids"] = None  # nfo 移除編號時要拆開原本的版本
         fields.update(nfo)
         fields.pop("parent_index_number", None)
         fields.pop("index_number", None)

@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .config import RedirectConfig
+from .dto import media_source_id
 from .p115 import P115Error, P115Service, extract_pickcode
 from .scanner import read_strm
 
@@ -80,7 +81,7 @@ class Redirector:
         target = self.strm_target(item)
         if target and extract_pickcode(target) and self.p115 and self.p115.logged_in:
             container = item["container"] or "mkv"
-            return f"{base_url.rstrip('/')}/videos/{item['id']}/stream.{container}?Static=true"
+            return f"{base_url.rstrip('/')}/videos/{item['id']}/stream.{container}?Static=true&MediaSourceId={media_source_id(item)}"
         return target
 
     def final_url(self, item, headers: Dict[str, str]) -> Optional[str]:

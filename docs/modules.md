@@ -596,3 +596,24 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 Reorganizer 只在記憶體保留最後一份成功的預覽，重啟會失效。POST /delete 用一次性的代碼啟動背景工作，
 再核對整批檔案的 id、路徑和大小。與預覽不同就不刪。GET /delete 查進度，POST /delete/stop 要求停止，
 已送給 115 的一批等回覆後才停，回報的影片數量和大小只計算 115 確認已移到回收站的部分。
+
+## embyserver/versions.py
+
+同一個媒體庫的電影用 TMDb 或 IMDb 編號分組，兩者都沒有時只合併同一資料夾裡正規化片名和年份相同的影片。
+不同剪輯、分段檔分開。版本名、畫質判斷和 dupes 共用。Scanner 在啟動和掃描電影後更新 items.version_of，
+保留各檔案原有的 id，最小的 id 當主項目。清單、搜尋、計數和分頁只算主項目，搜尋也比對其他版本的片名。
+
+每個使用者的觀看紀錄和收藏歸到主項目。合併時取最近的續播點，累加播放次數，保留看過和收藏。
+刪掉主項目時在同一筆交易把紀錄交給留下的版本，再清除已不存在的項目資料。重新掃描時若影片編號改了就重新分組。
+
+dto.media_files 整頁查齊各版本和媒體資訊，依解析度、碼率和大小由高到低排列。播放器可用 MediaSourceId 選版本。
+沒有指定或播放連結裡的版本 id 因重新命名失效時，播放預設版本。刪除只接受仍然有效的選擇，從電影卡片刪除包含全部版本。
+管理網頁的 ids 表示整部電影，versionIds 只代表勾選的檔案。兩種都要通過 player_delete 的逐支核對。
+
+## embyserver/subtitles.py
+
+項目詳情和 PlaybackInfo 按每支影片的檔名列出本機文字字幕，包含同層、Subs 和 Subtitles 目錄下的 srt、ass、ssa、vtt。
+清單不列目錄。內嵌軌號不動，外掛從 1000 起，避免首次播放時背景探測完成造成外掛軌號改變。同步搬移、刪除時也依相同檔名規則判斷歸屬。
+
+/Videos 和 /Items 的字幕請求要登入。依項目、MediaSourceId 和軌號重新找字幕檔。原格式直接傳送；
+指定其他格式或 StartPositionTicks 時，將文字轉為 UTF-8 後送給 ffmpeg，不讀影片。找不到 ffmpeg 時仍可下載原格式。
