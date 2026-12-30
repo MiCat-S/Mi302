@@ -548,7 +548,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
       <div class="card" id="purgeCard" data-sub="del" role="tabpanel">
         <div class="card-h"><h2>刪除影片</h2></div>
         <div class="card-b stack">
-          <p class="hint gk">挑電影、整部劇、某一季或某幾集，連 115 上的原檔一起刪。有好幾個版本的電影，勾電影是全部版本，展開可以只挑其中一個。按「刪除選取的…」會先到 115 核對，列出要刪的每一支，確認後才移到 115 回收站（在 115 可以還原），本機的 strm、刮削資料和媒體庫裡的也拿掉。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描#刪除影片" target="_blank" rel="noopener">說明</a></p>
+          <p class="hint gk">挑電影、整部劇、某一季或某幾集，連 115 上的原檔一起刪。有好幾個版本的電影或單集，勾整部或整集是全部版本，展開可以只挑其中一個。按「刪除選取的…」會先到 115 核對，列出要刪的每一支，確認後才移到 115 回收站（在 115 可以還原），本機的 strm、刮削資料和媒體庫裡的也拿掉。 <a class="doc" href="https://github.com/MiCat-S/Mi302/wiki/媒體庫與掃描#刪除影片" target="_blank" rel="noopener">說明</a></p>
           <div class="js-gate gk"></div>
           <div id="purgeJob" class="gk" aria-live="polite"></div>
           <div class="logbar"><input id="purgeQ" type="search" placeholder="搜尋片名" aria-label="搜尋要刪的片名" oninput="soon('purgeQ', () => loadPurgeTitles(1))">
@@ -2236,12 +2236,12 @@ function purgeBox(t, kind, name, parents = {}) {
   // 一個勾選框。上層（整部、整季）勾了，底下的顯示成勾著、不能單獨取消；勾上層時把底下單獨勾的拿掉
   const b = document.createElement('input'), key = purgeKey(kind, t.id); b.type = 'checkbox'; b.className = 'chk'; b.setAttribute('aria-label', '選取 ' + name);
   b.purgeDraw = () => {
-    const up = purgePicked.has(parents.title) || purgePicked.has(parents.season);
+    const up = purgePicked.has(parents.title) || purgePicked.has(parents.season) || purgePicked.has(parents.episode);
     b.checked = up || purgePicked.has(key); b.disabled = up || !t.deletable;
   };
   b.onchange = () => {
     if (b.checked) {
-      if (kind !== 'Version') for (const [k, p] of purgePicked) if (p.title === t.id || p.season === t.id) purgePicked.delete(k);
+      if (kind !== 'Version') for (const [k, p] of purgePicked) if (p.title === t.id || p.season === t.id || p.episode === t.id) purgePicked.delete(k);
       purgePicked.set(key, {id: t.id, kind, ...parents});
     } else purgePicked.delete(key);
     purgeCount();
@@ -2274,10 +2274,22 @@ function purgeShow(t, kind, hint) {
   if (purgeOpen.has(t.id)) det.open = true;
   return row;
 }
+function purgeVersionRow(v, parents) {
+  return purgeRow(v, 'Version', `<span>${esc(v.name)}</span>${v.size ? `<span class="pill">${fmtSize(v.size)}</span>` : ''}${v.file.startsWith(v.name + '.') ? '' : `<span class="hint brk">${esc(v.file)}</span>`}`, parents);  // 沒有媒體資訊時版本名就是檔名，不寫兩次
+}
 function purgeVersions(t) {
   // 同一部電影有好幾個檔案：勾電影是全部版本，展開可以只勾其中幾個
   const row = purgeShow(t, 'Movie', `${t.versions.length} 個版本`), box = row.querySelector('.list');
-  for (const v of t.versions) box.appendChild(purgeRow(v, 'Version', `<span>${esc(v.name)}</span>${v.size ? `<span class="pill">${fmtSize(v.size)}</span>` : ''}${v.file.startsWith(v.name + '.') ? '' : `<span class="hint brk">${esc(v.file)}</span>`}`, {title: t.id}));  // 沒有媒體資訊時版本名就是檔名，不寫兩次
+  for (const v of t.versions) box.appendChild(purgeVersionRow(v, {title: t.id}));
+  return row;
+}
+function purgeEpisodeVersions(e, title, season, label) {
+  // 同一集有好幾個檔案：勾這一集是全部版本，展開可以只勾其中一個版本
+  const row = document.createElement('div'); row.className = 'li top';
+  row.innerHTML = `<div class="main"><details class="more"><summary>${label}<span class="hint">・${e.versions.length} 個版本</span>${purgeWhy(e, 'span', 'hint')}</summary><div class="in list"></div></details></div>`;
+  row.prepend(purgeBox(e, 'Episode', e.name, {title, season}));
+  const box = row.querySelector('.in');
+  for (const v of e.versions) box.appendChild(purgeVersionRow(v, {title, season, episode: e.id}));
   return row;
 }
 function purgeSeries(t) {
@@ -2302,7 +2314,8 @@ function purgeSeason(s, title, open) {
   const box = row.querySelector('.in');
   for (const e of s.episodes) {
     const no = e.index == null ? '' : `第 ${e.index} 集`;
-    box.appendChild(purgeRow(e, 'Episode', `${no ? `<span class="hint">${no}</span>` : '<span class="pill warn">認不出集號</span>'}${e.name === no ? '' : `<span>${esc(e.name)}</span>`}`, {title, season: s.id}));
+    const label = `${no ? `<span class="hint">${no}</span>` : '<span class="pill warn">認不出集號</span>'}${e.name === no ? '' : `<span>${esc(e.name)}</span>`}`;
+    box.appendChild(e.versions?.length > 1 ? purgeEpisodeVersions(e, title, s.id, label) : purgeRow(e, 'Episode', label, {title, season: s.id}));
   }
   return row;
 }
@@ -2330,7 +2343,7 @@ async function purgePreview() {
   purgePlanId = r.preview;
   $('purgePlan').innerHTML = `<p>這 ${r.count} 支影片（共 ${fmtSize(r.size)}）移到 115 回收站，本機的 strm、刮削資料和媒體庫裡的也拿掉。</p>
     <ol class="paths mt10" tabindex="0" aria-label="要刪的 115 檔案">${r.paths.map(p => `<li>${esc(p)}</li>`).join('')}</ol>
-    <p class="hint mt10">在 115 的回收站可以還原，還原後做一次全量同步就會回到媒體庫；觀看紀錄會清掉，還原也不會回來${versions.length ? '（電影還有別的版本留著的，紀錄留給剩下的版本）' : ''}。${DEL_LOG_HINT}</p>`;
+    <p class="hint mt10">在 115 的回收站可以還原，還原後做一次全量同步就會回到媒體庫；觀看紀錄會清掉，還原也不會回來${versions.length ? '（電影或單集還有別的版本留著的，紀錄留給剩下的版本）' : ''}。${DEL_LOG_HINT}</p>`;
   $('purgeRun').disabled = false; $('purgeRun').textContent = `刪除 ${r.count} 支`;
 }
 async function purgeRun() {
@@ -2743,7 +2756,7 @@ async function loadPlayErrors(page) {
   const pages = Math.max(1, Math.ceil(r.total / PE_PAGE));
   if (pePage > pages) return loadPlayErrors(pages);
   box.innerHTML = r.items.length ? '' : '<p class="hint">目前沒有符合條件的播放失敗紀錄。</p>';
-  for (const it of r.items) box.appendChild(playErrRow(it, group === 'series' && (it.episode_count || 0) > 1));
+  for (const it of r.items) box.appendChild(playErrRow(it, group === 'series' && (it.episodes?.length || 0) > 1));
   pager(box, {page: pePage, pages, onPage: loadPlayErrors, total: r.total, unit: group === 'series' ? '組' : '筆'});
 }
 function playErrBtns(it) {
@@ -2758,7 +2771,7 @@ function playErrRow(it, grouped) {
   const meta = `${grouped ? it.episode_count + ' 集・' : ''}失敗 ${it.count} 次・最近 ${ago(it.last_at)}`;
   if (grouped) {
     const eps = (it.episodes || []).map(ep => `<div class="li"><div class="main"><div class="row wrap gap6"><b>${esc(ep.title || ep.pickcode || '?')}</b><span class="hint">失敗 ${ep.count} 次・${ago(ep.last_at)}</span>${ep.ignored ? '<span class="pill">已忽略</span>' : ''}</div><div class="sub brk">${esc(ep.message)}${ep.path ? '・' + esc(ep.path) : ''}</div></div>${playErrBtns(ep)}</div>`).join('');
-    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(title)}</b>${pill}${ign}<span class="hint">${meta}</span></div><div class="sub brk">${esc(it.message)}</div><details class="more mt8"><summary>展開 ${it.episode_count} 筆明細</summary><div class="in list">${eps}</div></details></div>`;
+    row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(title)}</b>${pill}${ign}<span class="hint">${meta}</span></div><div class="sub brk">${esc(it.message)}</div><details class="more mt8"><summary>展開 ${it.episodes.length} 筆明細</summary><div class="in list">${eps}</div></details></div>`;
   } else {
     row.innerHTML = `<div class="main"><div class="row wrap gap6"><b>${esc(title)}</b>${pill}${ign}<span class="hint">${meta}</span></div><div class="sub brk">${esc(it.message)}${it.path ? '・' + esc(it.path) : it.pickcode ? '・pickcode: ' + esc(it.pickcode) : ''}</div></div>${playErrBtns(it)}`;
   }

@@ -13,10 +13,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import subtitles, versions
 from .db import Database
-from .intro import MARKERS
-from .mediainfo import default_audio_index, primary_video
+from .mediainfo import MARKERS, default_audio_index, primary_video
 
 VIDEO_TYPES = {"Movie", "Episode"}
+HDR_ORDER = {"dolbyvision": 3, "dv": 3, "dovi": 3, "hdr10+": 2, "hdr10plus": 2,
+             "hdr10": 1, "hdr": 1, "hlg": 1, "hyperloggamma": 1}
 FOLDER_TYPES = {"CollectionFolder", "Series", "Season", "Folder"}
 
 
@@ -69,12 +70,12 @@ class Prefetch:
         for kind, col in (("Series", "series_id"), ("Season", "season_id")):
             ids = by_type.get(kind, [])
             for r in self.select(db, f"SELECT {col} AS k, COUNT(*) AS c FROM items WHERE type='Episode' AND {col} IN ({{}}) "
-                                      f"GROUP BY {col}", ids):
+                                      f"AND version_of IS NULL GROUP BY {col}", ids):
                 self._children[(kind, r["k"])] = r["c"]
             if user_id:
                 for r in self.select(db, f"SELECT i.{col} AS k, COUNT(*) AS c FROM items i LEFT JOIN user_data u "
                                           f"ON u.item_id=i.id AND u.user_id=? WHERE i.{col} IN ({{}}) AND i.type='Episode' "
-                                          f"AND COALESCE(u.played,0)=0 GROUP BY i.{col}", ids, (user_id,)):
+                                          f"AND i.version_of IS NULL AND COALESCE(u.played,0)=0 GROUP BY i.{col}", ids, (user_id,)):
                     self._unplayed[(kind, r["k"])] = r["c"]
         others = [i for kind, ids in by_type.items() if kind in FOLDER_TYPES - {"Series", "Season"} for i in ids]
         for r in self.select(db, "SELECT parent_id AS k, COUNT(*) AS c FROM items WHERE parent_id IN ({}) AND id<>parent_id AND version_of IS NULL "
@@ -106,7 +107,7 @@ class Prefetch:
                 obs[r["season_id"]].append(r)
             manual = {r["season_id"]: r for r in self.select(db, "SELECT * FROM intro_manual WHERE season_id IN ({})",
                                                                seasons)}
-            ids = [r["id"] for r in rows if r["type"] == "Episode"]
+            ids = [versions.owner(r) for r in rows if r["type"] == "Episode"]
             online = {r["item_id"]: r for r in self.select(db, "SELECT * FROM intro_online WHERE item_id IN ({})", ids)}
             self._intro = (obs, manual, online)
 
@@ -115,7 +116,7 @@ class Prefetch:
         if self._intro is None or item["season_id"] not in self._intro[0]:
             return None
         obs, manual, online = self._intro
-        return obs[item["season_id"]], manual.get(item["season_id"]), online.get(item["id"])
+        return obs[item["season_id"]], manual.get(item["season_id"]), online.get(versions.owner(item))
 
     @classmethod
     def select(cls, db: Database, sql: str, ids: List[int], before: Tuple = ()) -> List[sqlite3.Row]:
@@ -168,7 +169,7 @@ def _unplayed_count(db: Database, user_id: str, item: sqlite3.Row) -> int:
     return db.one(
         f"SELECT COUNT(*) AS c FROM items i LEFT JOIN user_data u "
         f"ON u.item_id=i.id AND u.user_id=? WHERE i.{col}=? AND i.type='Episode' "
-        f"AND COALESCE(u.played,0)=0",
+        f"AND i.version_of IS NULL AND COALESCE(u.played,0)=0",
         (user_id, item["id"]),
     )["c"]
 
@@ -176,10 +177,9 @@ def _unplayed_count(db: Database, user_id: str, item: sqlite3.Row) -> int:
 def _child_count(db: Database, item: sqlite3.Row, prefetch: Optional[Prefetch] = None) -> int:
     if prefetch:
         return prefetch.child_count(item)
-    if item["type"] == "Series":
-        return db.one("SELECT COUNT(*) AS c FROM items WHERE series_id=? AND type='Episode'", (item["id"],))["c"]
-    if item["type"] == "Season":
-        return db.one("SELECT COUNT(*) AS c FROM items WHERE season_id=? AND type='Episode'", (item["id"],))["c"]
+    if item["type"] in ("Series", "Season"):
+        col = "series_id" if item["type"] == "Series" else "season_id"
+        return db.scalar(f"SELECT COUNT(*) FROM items WHERE {col}=? AND type='Episode' AND version_of IS NULL", (item["id"],))
     return db.one("SELECT COUNT(*) AS c FROM items WHERE parent_id=? AND id<>? AND version_of IS NULL", (item["id"], item["id"]))["c"]
 
 
@@ -197,7 +197,8 @@ class MediaFile:
         self.size = self.item["size"] or src.get("Size")
         q = versions.quality(self.info, stem)
         res = q["res"]
-        self.order = (-(res or 0), -int(src.get("Bitrate") or 0), -int(self.size or 0), self.item["id"])
+        hdr = HDR_ORDER.get((q["hdr"] or "").lower().replace(" ", ""), 0)
+        self.order = (-(res or 0), -hdr, -int(src.get("Bitrate") or 0), -int(self.size or 0), self.item["id"])
         parts = []
         if res:
             parts.append("4K" if res == 2160 else f"{res}p")
@@ -213,8 +214,7 @@ class MediaFile:
 def media_files(db: Database, rows) -> Dict[int, List[MediaFile]]:
     """整頁一次查齊版本和媒體資訊。舊連結點到非主版本，仍然只播放指定的那支。"""
     groups = {r["id"]: [r] for r in rows if r["type"] in VIDEO_TYPES}
-    movies = [r["id"] for r in rows if r["type"] == "Movie"]
-    for row in Prefetch.select(db, "SELECT * FROM items WHERE version_of IN ({}) ORDER BY id", movies):
+    for row in Prefetch.select(db, "SELECT * FROM items WHERE version_of IN ({}) ORDER BY id", list(groups)):
         groups[row["version_of"]].append(row)
     paths = [r["path"] for group in groups.values() for r in group]
     infos = {r["path"]: json.loads(r["data"]) for r in Prefetch.select(
@@ -236,7 +236,7 @@ def source_item(db: Database, item, source_id: str):
     """指定版本必須屬於目前這部影片。串流、下載、字幕和刪除共用這個判斷。"""
     if not source_id or media_source_id(item) == source_id:
         return item
-    if item["type"] == "Movie":
+    if item["type"] in VIDEO_TYPES:
         for row in db.query("SELECT * FROM items WHERE version_of=?", (item["id"],)):
             if media_source_id(row) == source_id:
                 return row
@@ -491,7 +491,7 @@ def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: O
     chapters = list((info or {}).get("chapters") or [])
     if intro is not None and item["type"] == "Episode":
         season = prefetch.intro_season(item) if prefetch else None
-        marks = intro.chapters_for(item, season, chapters, demand=prefetch is None)
+        marks = intro.chapters_for(item, season, files, demand=prefetch is None)
         chapters = [c for c in chapters if c.get("MarkerType") not in MARKERS] + marks
     if chapters or with_media_sources:
         dto["Chapters"] = chapters

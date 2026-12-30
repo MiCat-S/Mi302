@@ -23,6 +23,7 @@ MAX_SIDECAR_BYTES = 8 * 1024 * 1024
 INT32_MAX = 2**31 - 1
 INT64_MAX = 2**63 - 1
 MAX_CHAPTERS = 2000
+MARKERS = ("IntroStart", "IntroEnd", "CreditsStart")
 MAX_DURATION = 30 * 86400
 
 SUB_CODEC = {"hdmv_pgs_subtitle": "PGSSUB", "dvd_subtitle": "DVDSUB", "dvb_subtitle": "DVBSUB"}

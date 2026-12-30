@@ -22,7 +22,7 @@ from .mediainfo import MediaInfoStore
 from .p115 import P115Error, P115Incomplete, P115Service
 from .scanner import STANDARD_EPISODE, episode_match, parse_episode
 from .strm_sync import outer_roots, remote_root, task_key
-from .versions import EDITION_RE, PART_RE, merge_history, normalized, owner, quality
+from .versions import EDITION_RE, MULTI_EP_RE, PART_RE, merge_history, normalized, owner, quality
 from .workers import Stopped, Workers
 
 log = logging.getLogger(__name__)
@@ -48,8 +48,6 @@ BIG_TYPES = {"movie": "type='Movie'", "episode": "type='Episode'", "none": "type
 # ---- 從檔名看出來的東西 ----
 # 年份：電影的檔名要有年份才算編號格式完整
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
-# 多集：一個檔案好幾集（E01E02、E01-E02、E01-02），不算不同版本
-MULTI_EP_RE = re.compile(r"[Ee]\d{1,4}[ ._]?[-~]?[ ._]?[Ee]\d{1,4}|[Ee]\d{1,3}-\d{1,3}(?![0-9p])")
 
 
 def res_rank(res: Optional[int], prefer: str) -> Tuple[int, int]:

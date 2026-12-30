@@ -116,14 +116,19 @@ def listing(db: Database, reason: str, q: str, show_ignored: bool, series: bool,
         rows = db.query(
             f"WITH filtered AS (SELECT *, {key} AS gid" + source + "), "
             "page AS (SELECT gid FROM filtered GROUP BY gid ORDER BY MAX(last_at) DESC, gid DESC LIMIT ? OFFSET ?) "
-            "SELECT * FROM filtered JOIN page USING(gid) ORDER BY last_at DESC, gid DESC, id DESC", (*params, limit, offset))
+            "SELECT f.*, COALESCE(i.version_of,f.item_id) AS owner FROM filtered f JOIN page USING(gid) "
+            "LEFT JOIN items i ON i.id=f.item_id ORDER BY f.last_at DESC, gid DESC, f.id DESC", (*params, limit, offset))
+        # 同一集的每個失敗版本都能單獨重試或忽略，劇的集數只算一次。
         groups = defaultdict(list)
+        owners = defaultdict(set)
         for row in rows:
             episode = dict(row)
-            groups[episode.pop("gid")].append(episode)
-        items = [{**group[0], "episodes": group, "episode_count": len(group),
+            gid = episode.pop("gid")
+            owners[gid].add(episode.pop("owner"))
+            groups[gid].append(episode)
+        items = [{**group[0], "episodes": group, "episode_count": len(owners[gid]),
                   "count": sum(e["count"] for e in group), "first_at": min(e["first_at"] for e in group),
-                  "ignored": int(all(e["ignored"] for e in group))} for group in groups.values()]
+                  "ignored": int(all(e["ignored"] for e in group))} for gid, group in groups.items()]
     else:
         total = db.scalar("SELECT COUNT(*)" + source, params)
         items = [dict(row) for row in db.query("SELECT *" + source + order + " LIMIT ? OFFSET ?", (*params, limit, offset))]

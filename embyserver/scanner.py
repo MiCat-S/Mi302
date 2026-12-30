@@ -324,6 +324,7 @@ class Scanner:
         self._lock = threading.Lock()
         self._full_waiting = False
         self._movies_changed = False
+        self._series_changed: set[int] = set()
         with db.transaction() as conn:  # 升級後不必等重新掃描
             versions.rebuild(conn)
         self.scanning = False
@@ -472,10 +473,11 @@ class Scanner:
         self.expected = 0
 
     def _end(self) -> None:
-        if self._movies_changed:
+        if self._movies_changed or self._series_changed:
             with self.db.transaction() as conn:
-                versions.rebuild(conn)
+                versions.rebuild(conn, movies=self._movies_changed, series_ids=self._series_changed)
             self._movies_changed = False
+            self._series_changed.clear()
         self.last = {"what": self.current, "finished": time.time(), "touched": self.touched, "stopped": self.stopped}
         self.scanning = False
         self.current = ""
@@ -877,6 +879,7 @@ class Scanner:
         if not episodes:  # 刪完只剩 tvshow.nfo 或海報，重新掃描也不要再建立空的劇
             return
         series_id = self._upsert(str(folder), fields)
+        self._series_changed.add(series_id)
         seasons: Dict[int, int] = {}
         latest = None
         for path, dir_season in episodes:

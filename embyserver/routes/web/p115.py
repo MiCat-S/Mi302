@@ -316,7 +316,7 @@ def mediainfo_status(request: Request, ctx: AuthContext = Depends(require_admin)
 def mediainfo_titles(request: Request, ctx: AuthContext = Depends(require_admin)):
     """還缺媒體資訊的電影和劇，照「先做哪些」排好、分頁；篩選條件見 probe_select.ProbeFilter。
 
-    也回傳符合條件還缺的電影、集數，以及媒體庫清單（給下拉選單）。
+    也回傳符合條件還缺的電影檔、單集檔數，以及媒體庫清單（給下拉選單）。
     """
     st = state(request)
     flt = ProbeFilter.from_params(request.query_params)

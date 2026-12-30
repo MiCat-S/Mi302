@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 
 from .. import player_delete, versions
 from ..auth import AuthContext, now_iso, require_admin, require_user
-from ..dto import Prefetch, episode_fallback_image, item_dto, query_result, source_item, user_data_dto
+from ..dto import VIDEO_TYPES, Prefetch, episode_fallback_image, item_dto, query_result, source_item, user_data_dto
 from ..p115 import P115Busy, P115Error, P115NotFound
 from ..reorganize import ReorgError
 from ..scanner import image_ext
@@ -218,8 +218,6 @@ def _query_items(request: Request, ctx: AuthContext) -> dict:
     if scope is None:
         return query_result([], 0)
     where, params = scope
-    if not q(request, "Ids"):
-        where.append("i.version_of IS NULL")
     _person_filter(request, st, where, params)
     persons = []
     if "person" in types:
@@ -232,9 +230,9 @@ def _query_items(request: Request, ctx: AuthContext) -> dict:
     _item_filters(request, types, where, params)
     _user_filters(request, where, params)
 
-    sql_where = " AND ".join(where) or "1=1"
+    sql_where = " AND ".join(where)
     base = (
-        "FROM items i LEFT JOIN user_data u ON u.item_id=i.id AND u.user_id=? "
+        "FROM items i LEFT JOIN user_data u ON u.item_id=COALESCE(i.version_of,i.id) AND u.user_id=? "
         f"WHERE {sql_where}"
     )
     all_params = [ctx.user_id or ""] + params
@@ -251,17 +249,22 @@ def _query_items(request: Request, ctx: AuthContext) -> dict:
     return query_result(_dtos(request, ctx, rows) + persons, total + len(persons), start)
 
 
+def _version_scope(ids: List[str]) -> Tuple[List[str], List[Any]]:
+    """清單預設只列主項目。明確指定 Ids 時也能查到舊連結的單一版本。"""
+    if ids:
+        return [f"i.id IN ({','.join('?' for _ in ids)})"], [int(x) if x.isdecimal() else -1 for x in ids]
+    return ["i.version_of IS NULL"], []
+
+
 def _scope(request: Request, st, types: List[str]) -> Optional[Tuple[List[str], List[Any]]]:
     """查哪些項目：Ids、某個媒體庫／劇／季底下、媒體庫本身；ParentId 找不到時回傳 None（回空的結果）。"""
-    where: List[str] = []
-    params: List[Any] = []
+    ids = q_list(request, "Ids")
+    where, params = _version_scope(ids)
+    if ids:
+        return where, params
     parent_id = q(request, "ParentId")
     recursive = bool(q_bool(request, "Recursive"))
-    ids = q_list(request, "Ids")
-    if ids:
-        where.append(f"i.id IN ({','.join('?' for _ in ids)})")
-        params += [int(x) if x.isdecimal() else -1 for x in ids]
-    elif parent_id:
+    if parent_id:
         parent = st.db.get_item(parent_id)
         if not parent:
             return None
@@ -485,10 +488,9 @@ def _player_delete(request: Request, ctx: AuthContext, ids: List[str], preview: 
     source_id = q(request, "MediaSourceId")
     if source_id:
         selected = source_item(st.db, items[0], source_id) if len(items) == 1 else None
-        if not selected or selected["type"] not in ("Movie", "Episode"):
+        if not selected or selected["type"] not in VIDEO_TYPES:
             raise HTTPException(status_code=409, detail="找不到指定的影片版本，請重新整理")
-        if selected["type"] == "Movie":
-            items = [dict(selected, type="MovieFile")]
+        items = [dict(selected, type="VideoFile")]
     try:
         if preview:
             files, _ = player_delete.verified(st.strm_sync, items)
@@ -550,21 +552,23 @@ def seasons(series_id: str, request: Request, ctx: AuthContext = Depends(require
 def episodes(series_id: str, request: Request, ctx: AuthContext = Depends(require_user)):
     st = state(request)
     ctx = _query_user(request, ctx)
-    params: List[Any] = [int(series_id) if series_id.isdecimal() else -1]
-    where = "type='Episode' AND series_id=?"
+    conditions, params = _version_scope(q_list(request, "Ids"))
+    conditions.append("i.type='Episode' AND i.series_id=?")
+    params.append(int(series_id) if series_id.isdecimal() else -1)
     season_id = q(request, "SeasonId")
     season_no = q_int(request, "Season")
     if season_id:
-        where += " AND season_id=?"
+        conditions.append("i.season_id=?")
         params.append(int(season_id) if season_id.isdecimal() else -1)
     elif season_no is not None:
-        where += " AND parent_index_number=?"
+        conditions.append("i.parent_index_number=?")
         params.append(season_no)
     start, limit = paging(request)
-    total = st.db.scalar(f"SELECT COUNT(*) FROM items WHERE {where}", params)
+    where = " AND ".join(conditions)
+    total = st.db.scalar(f"SELECT COUNT(*) FROM items i WHERE {where}", params)
     # 分頁交給 SQLite：Limit=20 不必先把整部劇幾百集都拿出來（LIMIT -1 是不限）
     rows = st.db.query(
-        f"SELECT * FROM items WHERE {where} ORDER BY parent_index_number, index_number, sort_name, id LIMIT ? OFFSET ?",
+        f"SELECT * FROM items i WHERE {where} ORDER BY parent_index_number, index_number, sort_name, id LIMIT ? OFFSET ?",
         [*params, -1 if limit is None else limit, start],
     )
     fields = {f.lower() for f in q_list(request, "Fields")}
@@ -589,8 +593,8 @@ def next_up(request: Request, ctx: AuthContext = Depends(require_user)):
         "SELECT n.* FROM ("
         f"  SELECT i.series_id, MAX(i.{key}) AS k, MAX(u.last_played) AS lp "
         "  FROM items i JOIN user_data u ON u.item_id=i.id AND u.user_id=? "
-        f"  WHERE i.type='Episode' AND u.played=1{extra} GROUP BY i.series_id) l "
-        "JOIN items n ON n.id=(SELECT e.id FROM items e WHERE e.type='Episode' AND e.series_id=l.series_id "
+        f"  WHERE i.type='Episode' AND i.version_of IS NULL AND u.played=1{extra} GROUP BY i.series_id) l "
+        "JOIN items n ON n.id=(SELECT e.id FROM items e WHERE e.type='Episode' AND e.version_of IS NULL AND e.series_id=l.series_id "
         f"  AND e.{key} > l.k ORDER BY e.parent_index_number, e.index_number LIMIT 1) "
         "ORDER BY l.lp DESC LIMIT ?",
         [*params, limit],
@@ -610,7 +614,7 @@ def mark_played(request: Request, ctx: AuthContext, item_id: str, played: bool) 
     targets = [row]
     if row["type"] in ("Series", "Season"):
         col = "series_id" if row["type"] == "Series" else "season_id"
-        targets = st.db.query(f"SELECT * FROM items WHERE {col}=? AND type='Episode'", (row["id"],))
+        targets = st.db.query(f"SELECT * FROM items WHERE {col}=? AND type='Episode' AND version_of IS NULL", (row["id"],))
     # 整部劇、整季一個交易寫完：之前每集三次 commit，標到一半失敗會留下一半看過
     with st.db.transaction() as conn:
         if played:

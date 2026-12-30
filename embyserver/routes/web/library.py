@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ... import player_delete, versions
 from ...auth import require_admin
-from ...dto import media_files
+from ...dto import VIDEO_TYPES, media_files
 from ...p115 import P115Busy, P115Error
 from ...reorganize import ReorgError
 from ..common import delete_targets, q, q_int, state
@@ -35,23 +35,22 @@ def _choices(sync, rows) -> dict:
     return choices
 
 
-def _titles(st, rows) -> list:
+def _version_choices(st, rows) -> dict:
+    """電影和單集共用版本選單。整張卡片可刪的前提是每一份都能核對。"""
     groups = media_files(st.db, rows)
     files = [f.item for group in groups.values() for f in group]
-    choices = _choices(st.strm_sync, [r for r in rows if r["type"] == "Series"] + files)
-    titles = []
-    for r in rows:
-        entry = {**choices[r["id"]], "type": r["type"], "year": r["year"], "library": r["library"],
-                 "episodes": r["episodes"]}
-        group = groups.get(r["id"], [])
-        if len(group) > 1:
-            entry["versions"] = [{**choices[f.item["id"]], "name": f.name, "file": Path(f.item["path"]).name,
-                                  "size": f.size} for f in group]
-            if not all(v["deletable"] for v in entry["versions"]):
-                entry.update(deletable=False, reason=player_delete.unavailable(st.strm_sync)
-                             or "有版本無法對應到 115 原檔，請展開挑選")
-        titles.append(entry)
-    return titles
+    choices = _choices(st.strm_sync, [r for r in rows if r["type"] not in VIDEO_TYPES] + files)
+    for item_id, group in groups.items():
+        if len(group) < 2:
+            continue
+        options = [{**choices[f.item["id"]], "name": f.name, "file": Path(f.item["path"]).name,
+                    "size": f.size} for f in group]
+        entry = choices[item_id]
+        entry["versions"] = options
+        if not all(v["deletable"] for v in options):
+            entry.update(deletable=False, reason=player_delete.unavailable(st.strm_sync)
+                         or "有版本無法對應到 115 原檔，請展開挑選")
+    return choices
 
 
 @router.get("/items")
@@ -76,11 +75,14 @@ def library_items(request: Request):
     offset = max(q_int(request, "offset", 0), 0)
     rows = st.db.query(
         "SELECT i.id, i.type, i.name, i.year, i.path, i.size, l.name AS library, "
-        "(SELECT COUNT(*) FROM items e WHERE e.series_id=i.id AND e.type='Episode') AS episodes "
+        "(SELECT COUNT(*) FROM items e WHERE e.series_id=i.id AND e.type='Episode' AND e.version_of IS NULL) AS episodes "
         f"FROM items i JOIN items l ON l.id=i.library_id WHERE {condition} ORDER BY i.sort_name,i.id LIMIT ? OFFSET ?",
         [*params, limit, offset])
     libraries = st.db.query("SELECT id,name FROM items WHERE type='CollectionFolder' ORDER BY id")
-    return {"total": total, "items": _titles(st, rows),
+    choices = _version_choices(st, rows)
+    titles = [{**choices[r["id"]], "type": r["type"], "year": r["year"], "library": r["library"],
+               "episodes": r["episodes"]} for r in rows]
+    return {"total": total, "items": titles,
             "libraries": [{"id": str(r["id"]), "name": r["name"]} for r in libraries]}
 
 
@@ -90,9 +92,9 @@ def series_items(series_id: str, request: Request):
     series = st.db.get_item(series_id)
     if not series or series["type"] != "Series":
         raise HTTPException(status_code=404, detail="找不到這部劇，請重新整理")
-    rows = st.db.query("SELECT id,type,name,index_number,season_id FROM items WHERE series_id=? "
-                       "AND type IN ('Season','Episode') ORDER BY index_number,id", (series["id"],))
-    choices = _choices(st.strm_sync, rows)
+    rows = st.db.query("SELECT id,type,name,index_number,season_id,path,size FROM items WHERE series_id=? "
+                       "AND version_of IS NULL AND type IN ('Season','Episode') ORDER BY index_number,id", (series["id"],))
+    choices = _version_choices(st, rows)
     seasons = {}
     for row in rows:
         entry = choices[row["id"]]

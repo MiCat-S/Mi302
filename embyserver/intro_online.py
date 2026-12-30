@@ -161,6 +161,6 @@ class OnlineIntros:
         start, end = marks.get("intro", (None, None))
         self.db.execute(
             "INSERT OR REPLACE INTO intro_online(item_id,source,intro_start,intro_end,credits_start,miss_until) "
-            "SELECT id,?,?,?,?,? FROM items WHERE id=?",
+            "SELECT COALESCE(version_of,id),?,?,?,?,? FROM items WHERE id=?",
             (source, start, end, marks.get("credits"), miss_until, item_id),
         )

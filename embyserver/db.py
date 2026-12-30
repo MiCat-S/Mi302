@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS tokens (
 CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     library_id INTEGER,
-    version_of INTEGER,  -- 同部電影其他版本指向主項目；主項目和其他類型為 NULL
+    version_of INTEGER,  -- 同部電影或同一集的其他版本指向主項目；主項目和其他類型為 NULL
     parent_id INTEGER,
     type TEXT,
     collection_type TEXT,

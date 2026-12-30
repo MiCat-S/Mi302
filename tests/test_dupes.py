@@ -176,8 +176,8 @@ def test_versions_are_grouped_and_deleted_only_when_picked(tmp_path: Path):
         {"Type": "Audio", "Codec": "aac", "ChannelLayout": "stereo"}, {"Type": "Subtitle"}]}}, 0, "ffprobe")
     uid = db.one("SELECT id FROM users")["id"]
     ep_item = db.one("SELECT id FROM items WHERE path=?", (str(ep1080),))["id"]
-    db.execute("INSERT INTO user_data(user_id, item_id, played, position_ticks, last_played) VALUES(?,?,0,600000000,'2026-09-02')",
-               (uid, ep_item))
+    progress = {"ItemId": ep_item, "PositionTicks": 600000000}
+    assert c.post("/Sessions/Playing/Progress", json=progress, headers=h).status_code == 204
 
     c.post("/web/api/dupes/scan", json={}, headers=h)
     job = wait_dupes(app)
@@ -195,7 +195,7 @@ def test_versions_are_grouped_and_deleted_only_when_picked(tmp_path: Path):
     q12, q2 = ep["members"][0]["quality"], ep["members"][1]["quality"]
     assert (q12["res"], q12["hdr"], q12["from"]) == (2160, "HDR", "filename")
     assert (q2["res"], q2["codec"], q2["audio"], q2["subtitles"], q2["from"]) == (1080, "H264", "AAC stereo", 1, "mediainfo")
-    assert ep["members"][1]["watched"]
+    assert all(m["watched"] for m in ep["members"])
     movie = by_title["Old Movie (2001)"]
     assert [m["file_id"] for m in movie["members"]] == [13, 1]  # 解析度高的在前
     # 網頁的清單按「一部」列：同一部劇合成一列（展開時才讀每一集），電影一組一列、直接附上那一組
@@ -215,7 +215,7 @@ def test_versions_are_grouped_and_deleted_only_when_picked(tmp_path: Path):
     r = c.post("/web/api/dupes/delete", json={"kind": "versions", "overrides": {"12": True, "2": True}}, headers=h)
     assert r.status_code == 400 and "至少要留一份" in r.text
 
-    # 只刪那一集的 1080p：觀看進度轉到 2160p
+    # 只刪那一集的 1080p：2160p 仍保有觀看進度
     r = c.post("/web/api/dupes/delete", json={"kind": "versions", "grp": ep["grp"], "use_suggestions": True}, headers=h).json()
     assert (r["started"], r["count"]) == (True, 1)
     job = wait_dupes(app)

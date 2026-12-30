@@ -1349,7 +1349,8 @@ def library_series(
     episodes: Dict[int, Dict[int, Set[int]]] = {}
     for r in db.query(
         "SELECT series_id, parent_index_number AS s, index_number AS e FROM items "
-        "WHERE type='Episode' AND series_id IS NOT NULL AND parent_index_number IS NOT NULL AND index_number IS NOT NULL"
+        "WHERE type='Episode' AND version_of IS NULL AND series_id IS NOT NULL "
+        "AND parent_index_number IS NOT NULL AND index_number IS NOT NULL"
     ):
         episodes.setdefault(r["series_id"], {}).setdefault(int(r["s"]), set()).add(int(r["e"]))
     tmdb: Dict[Tuple[int, int], Optional[Dict[int, str]]] = {

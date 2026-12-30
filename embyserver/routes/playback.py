@@ -49,7 +49,7 @@ def playback_info(item_id: str, request: Request, ctx: AuthContext = Depends(req
         raise HTTPException(status_code=404, detail="Item not found")
     files = media_files(st.db, [row])[row["id"]]
     if st.config.intro_online.enabled:
-        st.intro.marks_for(row, chapters=(files[0].info or {}).get("chapters", []), demand=True)
+        st.intro.marks_for(row, files=files, demand=True)
     if source_id:
         selected = [f for f in files if media_source_id(f.item) == source_id]
         if not selected:
@@ -84,7 +84,7 @@ def _stream(item_id: str, name: str, request: Request):
         else:
             log.debug("串流的 MediaSourceId 已過期，使用預設版本：%s", source_id)
             source_id = None
-    if not source_id and row["type"] == "Movie" and not row["version_of"]:
+    if not source_id and not row["version_of"]:
         row = media_files(st.db, [row])[row["id"]][0].item
     if row["is_strm"]:
         headers = {k.lower(): v for k, v in request.headers.items()}
@@ -193,7 +193,7 @@ def _mark_previous(conn, server, user_id, row, runtime, pos) -> None:
         return
     conn.execute(
         "INSERT INTO user_data(user_id,item_id,played) SELECT ?,id,1 FROM items "
-        "WHERE type='Episode' AND series_id=? AND parent_index_number=? AND index_number>0 AND index_number<? "
+        "WHERE type='Episode' AND version_of IS NULL AND series_id=? AND parent_index_number=? AND index_number>0 AND index_number<? "
         "ON CONFLICT(user_id,item_id) DO UPDATE SET played=1 WHERE COALESCE(played,0)=0",
         (user_id, row["series_id"], season, episode),
     )
@@ -224,7 +224,7 @@ def _report(request: Request, ctx: AuthContext, body: dict, stopped: bool) -> Re
     source_id = lb.get("mediasourceid") or q(request, "MediaSourceId")
     playing = source_item(st.db, row, source_id) if source_id else row
     runtime = (playing["runtime_ticks"] if playing else None) or _ticks(lb.get("runtimeticks"))
-    st.intro.report(ctx.user_id, row, pos, stopped)  # 從播放行為學片頭片尾
+    st.intro.report(ctx.user_id, playing or row, pos, stopped, runtime)  # 從播放行為學片頭片尾
     finished = bool(stopped and runtime and pos >= runtime * WATCHED_RATIO)
     with st.db.transaction() as conn:
         conn.execute(

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from .. import versions
 from ..auth import AuthContext, lower_query
-from ..dto import Prefetch, user_data_dto
+from ..dto import VIDEO_TYPES, Prefetch, user_data_dto
 
 MAX_SAFE_INT = 2 ** 53 - 1  # JavaScript 的 Number 能精確表示的最大整數
 
@@ -127,7 +127,7 @@ def delete_targets(db, ids, version_ids=()) -> list:
     if not version_ids:
         return items
     specific = set(map(int, version_ids))
-    if any(r["id"] in specific and r["type"] != "Movie" for r in items):
-        raise HTTPException(status_code=400, detail="選取版本只適用於電影")
-    specific.difference_update(map(int, ids))  # 同時選了整部電影時以整部為準
-    return [dict(r, type="MovieFile") if r["id"] in specific else r for r in items]
+    if any(r["id"] in specific and r["type"] not in VIDEO_TYPES for r in items):
+        raise HTTPException(status_code=400, detail="選取版本只適用於電影或單集")
+    specific.difference_update(map(int, ids))  # 同時選了整張卡片時以整張為準
+    return [dict(r, type="VideoFile") if r["id"] in specific else r for r in items]

@@ -173,7 +173,7 @@ def test_delete_picked_or_whole_movie(tmp_path, mode):
     row = c.get(ITEMS + "?type=Movie", headers=h).json()["items"][0]
     assert {v["id"] for v in row["versions"]} == {str(first["id"]), str(second["id"])}
     assert row["deletable"] and all(v["deletable"] for v in row["versions"])
-    assert c.post(PREVIEW, json={"versionIds": [item(c, "Episode")["id"]]}, headers=h).status_code == 400
+    assert c.post(PREVIEW, json={"versionIds": [item(c, "Season")["id"]]}, headers=h).status_code == 400
     both = {"ids": [row["id"]], "versionIds": [row["id"]]}
     assert c.post(PREVIEW, json=both, headers=h).json()["count"] == 2
     if mode == "player":

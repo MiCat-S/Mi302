@@ -105,7 +105,8 @@ GET /p115/strm/held/{held_id}/folders 以 q 不分大小寫搜尋相對路徑或
 管理員以 GET /web/api/play-errors 查詢。counts 是未忽略總數、忽略總數及各原因的未忽略筆數，與搜尋和分頁無關。
 reason 可選 not_found、throttled、auth、strm_invalid、other，q 搜尋片名、劇名、路徑與 pickcode，
 show_ignored=true 會一併顯示忽略項目。group 預設 flat，series 先按劇分頁再取出該頁的 episodes，
-電影和單獨短連結各自一組。每組沿用最新一筆的原因和訊息，count 合計失敗次數，episode_count 是符合條件的筆數。
+電影和單獨短連結各自一組。每組沿用最新一筆的原因和訊息，count 合計失敗次數。episode_count 按主項目計算受影響的集數，
+episodes 則逐檔保留明細和錯誤 id。同一集兩個版本都失敗時，集數為 1、明細有 2 筆，可分別重試或忽略。
 offset 從 0 開始，limit 預設 30、最多 100。
 
 POST /{error_id}/ignore 以 ignored 切換忽略。POST /{error_id}/retry 重讀目前的 strm，先檢查 Breaker，
@@ -474,7 +475,9 @@ aliyundrive 驅動 OpenList 已經標成棄用，要 secp256k1 簽章，不用�
 ## embyserver/player_delete.py
 
 管理員從播放器或管理網頁刪除 115 原檔。server.allow_player_delete 預設關閉，只管播放器。兩者都不能用 API 金鑰。查詢項目時，
-selections 依照同步任務的本機路徑和 p115_index 分批查 CanDelete，不連 115。劇和季展開為媒體庫裡的集，
+selections 依照同步任務的本機路徑和 p115_index 分批查 CanDelete，不連 115。電影和單集卡片展開全部版本，
+劇和季直接按 series_id 或 season_id 取所有單集檔。明確指定 MediaSourceId 或 versionIds 時只核對選中的檔案。
+整批按 115 檔案 id 去重，同時選一季和其中一集也只刪一次。
 每支影片都必須有唯一對照。DeleteInfo 和實際刪除各自用 cookie 重新列原目錄，核對檔案 id、檔名和 strm 的 pickcode。
 
 Reorganizer._delete_verified 在整理和同步的鎖內核對全部影片，再按 DELETE_BATCH 分批送出。每批都等 115 確認後才記錄來源 player 或 library、
@@ -602,6 +605,9 @@ threading.Timer、刪除紀錄（save_data 的 removed）和詳情頁。改規�
 manual 直接給指定的值，none 拿掉該種標記，auto 恢復自動判斷。server.intro_skip 是總開關，關掉後不學、不查也不送單集標記。
 dto 在輸出前先拿掉單集原有的 IntroStart、IntroEnd、CreditsStart，再加入 marks_for 解析的結果。
 一般章節和電影原有的章節保留。列表用 Prefetch.load_extras 整頁查好旁檔、同季紀錄、設定和線上快取。
+同一集的播放回報、學習紀錄、線上查詢和快取都用主項目 id。匯入的片頭、片尾各自依畫質順序取第一個有效標記，
+舊版本連結也能使用。學習或回傳片尾標記時，若該檔案沒有片長，可使用同組已知的片長。
+首次合併或刪除主版本時，各使用者的片頭、片尾分別保留最新紀錄，線上命中優先於查無資料。
 
 不碰 115、不讀影片：Mi302 本來就會收到播放器的進度回報（每幾秒一次的位置），從裡面看得出
 「在開頭跳過了一段」和「片尾停下來、切下一集」。做法參考 Emby 神醫助手的「片頭探測 ‐ 播放行為」。
@@ -699,7 +705,12 @@ server.update_github_proxy 是 GitHub 加速網址（例如 https://ghfast.top/�
 ## embyserver/routes/web/library.py
 
 管理網頁的媒體庫清單和刪除。GET /web/api/library/items 分頁查電影和劇，/items/{series_id} 列出各季和集。
-清單只查本機，整部劇不能刪時仍可逐集挑選。POST /delete/preview 到 115 核對選取的影片，回傳路徑、大小和預覽代碼。
+劇的 episodes 是去除副本後的集數。展開後 seasons[].episodes[] 每集有 id、name、index、deletable、reason。
+多版本的單集和電影另附 versions 陣列，按播放順序列出 id、name、file、size、deletable、reason。
+id 是字串形式的媒體庫項目編號，file 是本機檔名，size 是位元組數，未知時為 null。只有一個版本就省略 versions。
+清單只查本機。任一版本無法刪除時，整張卡片的 deletable 為 false，仍可展開選取能刪除的檔案。
+POST /delete/preview 以 ids 選整張卡片或劇、季，以 versionIds 選單檔。兩者可混用，同時選中整張卡片時以整張為準。
+預覽到 115 核對選取的影片，回傳 paths、count、size 和 preview 代碼。
 Reorganizer 只在記憶體保留最後一份成功的預覽，重啟會失效。POST /delete 用一次性的代碼啟動背景工作，
 再核對整批檔案的 id、路徑和大小。與預覽不同就不刪。GET /delete 查進度，POST /delete/stop 要求停止，
 已送給 115 的一批等回覆後才停，回報的影片數量和大小只計算 115 確認已移到回收站的部分。
@@ -721,16 +732,23 @@ server.auto_mark_previous_watched 預設關閉。停止播放時，正季正集�
 ## embyserver/versions.py
 
 同一個媒體庫的電影用 TMDb 或 IMDb 編號分組，兩者都沒有時只合併同一資料夾裡正規化片名和年份相同的影片。
-不同剪輯、分段檔分開。版本名、畫質判斷和 dupes 共用。Scanner 在啟動和掃描電影後更新 items.version_of，
-保留各檔案原有的 id，最小的 id 當主項目。清單、搜尋、計數和分頁只算主項目，搜尋也比對其他版本的片名。
+單集按媒體庫、劇、季號、集號和剪輯版分組。劇和季號必須已知，集號必須大於 0，特別篇第 0 季可合併。
+分段檔（CD1、Part 2）和一檔多集（S01E01-E02、S01E01E02、E01-02）各自獨立。不同剪輯版分開計算。
+版本名、分段和多集判斷、畫質判斷與 dupes 共用。Scanner 啟動時重建分組，掃描後更新掃過的劇及有變動的電影，
+保留各檔案原有的 id，以 items.version_of 指向 id 最小的主項目。清單、搜尋、計數和分頁只算主項目，搜尋也比對其他版本的片名。
 播放器 SearchTerm 和管理網頁媒體庫的 q 共用 title_filter。正整數會同時搜尋片名與主項目、其他版本的完整 Tmdb 編號。
 
 每個使用者的觀看紀錄和收藏歸到主項目。合併時取最近的續播點和隱藏狀態，累加播放次數，保留看過和收藏。
 刪掉主項目時在同一筆交易把紀錄交給留下的版本，再清除已不存在的項目資料。重新掃描時若影片編號改了就重新分組。
 
-dto.media_files 整頁查齊各版本和媒體資訊，依解析度、碼率和大小由高到低排列。播放器可用 MediaSourceId 選版本。
-沒有指定或播放連結裡的版本 id 因重新命名失效時，播放預設版本。刪除只接受仍然有效的選擇，從電影卡片刪除包含全部版本。
-管理網頁的 ids 表示整部電影，versionIds 只代表勾選的檔案。兩種都要通過 player_delete 的逐支核對。
+dto.media_files 整頁查齊各版本和媒體資訊。MediaSources 先按解析度，再按 Dolby Vision、HDR10+、HDR10／HDR／HLG、SDR
+排列，接著依碼率和檔案大小由高到低，同分時 id 小的在前。播放器用 MediaSources[].Id 作為 MediaSourceId 選檔，
+MediaSources[].ItemId 則是該檔案的媒體庫編號。從卡片播放未指定來源或來源已失效時選第一個，舊連結直指副本時仍只播該檔。
+刪除時無效的來源回 409，未指定來源則刪整張卡片的全部版本。
+
+/Items 和 /Shows/{series_id}/Episodes 明確指定 Ids 才列出副本。劇和季的集數、未看集數、接著看、續播、
+整季或整劇標為看過、補標前集與 MoviePilot 缺集檢查只用主項目。probe_select 按實體檔案排探測工作，
+/web/api/mediainfo/titles 的 movies、episodes 是待探測的電影檔和單集檔數，同一集的兩支檔案都缺資料時需探測兩次。
 
 ## embyserver/subtitles.py
 

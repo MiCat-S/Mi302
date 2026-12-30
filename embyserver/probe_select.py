@@ -1,6 +1,6 @@
 """挑選要探測媒體資訊的影片：不一定整庫都做，可以篩選、決定先做哪些、這次做幾支。
 
-候選是媒體庫裡還沒有媒體資訊的電影和集（資料庫 media_info 沒有那一列）。劇集以「劇」為單位列出
+候選是媒體庫裡還沒有媒體資訊的影片（media_info 沒有那一列）。同一集的各版本要逐檔探測。劇集以「劇」為單位列出
 （網頁上一部劇一行），篩選和排序看劇本身的年份、評分、片名；電影就看自己。
 
 - 篩選：搜尋片名（原名、簡繁體、拼音全拼、首字母都認）、媒體庫、電影或劇集、年份範圍。
@@ -123,7 +123,7 @@ def missing_titles(db: Database, flt: ProbeFilter, limit: int = 20, offset: int 
     """還缺媒體資訊的片名（電影一部一行、劇一部一行），照「先做哪些」排好，分頁。
 
     回傳 items（每一行：id、type、name、year、library_id、missing 缺幾支、total 共幾支）、
-    total（符合的片名數）、movies、episodes（符合條件還缺的電影、集數）。
+    total（符合的片名數）、movies、episodes（符合條件還缺的電影檔、單集檔數）。
     """
     where, params = flt.where()
     grouped = (

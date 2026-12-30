@@ -1,4 +1,4 @@
-"""電影的多個版本共用一張卡片，影片、媒體資訊和來源 id 仍各自獨立。
+"""電影或單集的多個版本共用一張卡片，影片、媒體資訊和來源 id 仍各自獨立。
 
 詳細說明見 docs/modules.md 的「embyserver/versions.py」。
 """
@@ -16,7 +16,7 @@ from .textutil import simplified, title_match
 # 解析度、HDR、編碼（沒有媒體資訊時用）
 RES_RE = re.compile(r"(?<![0-9])(2160|1080|720|576|480)[pi](?![0-9])|(?<![a-z])(4k|uhd)(?![a-z])", re.I)
 DV_RE = re.compile(r"(?<![a-z])(dv|dovi|dolby[ ._-]?vision)(?![a-z])", re.I)
-HDR_RE = re.compile(r"(?<![a-z])(hdr10\+|hdr10|hdr)(?![a-z0-9])", re.I)
+HDR_RE = re.compile(r"(?<![a-z])(hdr10\+|hdr10plus|hdr10|hdr|hlg)(?![a-z0-9])", re.I)
 CODEC_RE = {"HEVC": re.compile(r"x265|h\.?265|hevc", re.I), "H264": re.compile(r"x264|h\.?264|avc", re.I),
             "AV1": re.compile(r"(?<![a-z])av1(?![a-z0-9])", re.I)}
 # 版本：版本名不同的是不同剪輯，分開算
@@ -25,6 +25,11 @@ EDITION_RE = re.compile(
     r"导演剪辑|導演剪輯|加长|加長|未删减|未刪減|完整版|特别版|特別版", re.I)
 # 分段檔：CD1、Disc 2、Part 3……同一部片的不同段，不是重複
 PART_RE = re.compile(r"(?:^|[ ._\-\[(])(?:cd|dvd|disc|disk|part|pt)[ ._-]?\d{1,2}(?=[ ._\-\])]|$)", re.I)
+
+# 多集：E01E02、E01-E02、S01E01-S01E02、E01-02。後面接畫質（如 E01-720p）仍是單集。
+MULTI_EP_RE = re.compile(
+    r"(?:ep?|(?<!\d)\d{1,2}x)\d{1,4}(?:[ ._]?[~-]?[ ._]?(?:s\d{1,3})?ep?\d{1,4}|"
+    r"\s*[~-]\s*\d{1,3}(?![0-9a-z]))", re.I)
 
 
 def normalized(text: str) -> str:
@@ -58,6 +63,9 @@ def quality(info: Optional[dict], name: str) -> dict:
     if not q["hdr"]:
         hdr = HDR_RE.search(name)
         q["hdr"] = "DolbyVision" if DV_RE.search(name) else (hdr.group(1).upper() if hdr else None)
+    elif q["hdr"].lower().replace(" ", "") in ("hdr", "hdr10") and re.search(r"hdr10(?:\+|plus)", name, re.I):
+        # ffprobe 的 PQ 轉換特性只辨識到 HDR10，檔名能進一步標出 HDR10+。
+        q["hdr"] = "HDR10+"
     if not q["codec"]:
         q["codec"] = next((c for c, rx in CODEC_RE.items() if rx.search(name)), None)
     return q
@@ -67,8 +75,17 @@ def owner(row) -> int:
     return row["version_of"] or row["id"]
 
 
+def episode_runtime(db, item) -> Optional[int]:
+    """只探測過部分版本時，片尾仍能使用同一剪輯版已知的片長。"""
+    if item["runtime_ticks"]:
+        return item["runtime_ticks"]
+    primary = owner(item)
+    return db.scalar("SELECT runtime_ticks FROM items WHERE (id=? OR version_of=?) AND runtime_ticks>0 ORDER BY id LIMIT 1",
+                     (primary, primary))
+
+
 def title_filter(term: str) -> tuple[str, list]:
-    """清單只顯示主項目，但同部電影其他版本的片名也找得到。"""
+    """清單只顯示主項目，但其他版本的片名也找得到。"""
     direct, params = title_match(term, "i.name", "i.original_title", "i.search_text")
     other, extra = title_match(term, "v.name", "v.original_title", "v.search_text")
     number = term.strip()
@@ -119,6 +136,29 @@ def merge_history(conn, old: int, new: int) -> None:
     """, (new, old))
 
 
+def _move_history(conn, old: int, new: int) -> None:
+    """分組和主版本移交都只保留一份紀錄。片頭和片尾各取最新觀察，線上命中優先於查無資料。"""
+    merge_history(conn, old, new)
+    conn.execute("DELETE FROM user_data WHERE item_id=?", (old,))
+    conn.execute("""
+        INSERT INTO intro_obs(item_id,user_id,kind,start_ticks,end_ticks,at)
+        SELECT ?,user_id,kind,start_ticks,end_ticks,at FROM intro_obs WHERE item_id=?
+        ON CONFLICT(item_id,user_id,kind) DO UPDATE SET
+          start_ticks=excluded.start_ticks, end_ticks=excluded.end_ticks, at=excluded.at
+        WHERE excluded.at>at
+    """, (new, old))
+    conn.execute("DELETE FROM intro_obs WHERE item_id=?", (old,))
+    conn.execute("""
+        INSERT INTO intro_online(item_id,source,intro_start,intro_end,credits_start,miss_until)
+        SELECT ?,source,intro_start,intro_end,credits_start,miss_until FROM intro_online WHERE item_id=?
+        ON CONFLICT(item_id) DO UPDATE SET
+          source=excluded.source, intro_start=excluded.intro_start, intro_end=excluded.intro_end,
+          credits_start=excluded.credits_start, miss_until=excluded.miss_until
+        WHERE miss_until>0 AND (excluded.miss_until=0 OR excluded.miss_until>miss_until)
+    """, (new, old))
+    conn.execute("DELETE FROM intro_online WHERE item_id=?", (old,))
+
+
 def promote(conn) -> None:
     """刪掉主版本後，先把觀看紀錄交給留下來的影片，再清掉已不存在的項目資料。"""
     for old, new in conn.execute(
@@ -126,11 +166,11 @@ def promote(conn) -> None:
         "AND version_of NOT IN (SELECT id FROM items) GROUP BY version_of"
     ).fetchall():
         conn.execute("UPDATE items SET version_of=CASE WHEN id<>? THEN ? END WHERE version_of=?", (new, new, old))
-        merge_history(conn, old, new)  # 接著由掃描清理已刪項目的舊列
+        _move_history(conn, old, new)
 
 
-def rebuild(conn) -> None:
-    """掃描結束更新電影分組。先用 TMDb，只有 IMDb 的也可以對上同一部，對應多個 TMDb 時不猜。"""
+def _movies(conn):
+    """先用 TMDb，只有 IMDb 的也可以對上同一部，對應多個 TMDb 時不猜。"""
     movies = []
     links = defaultdict(set)
     for row in conn.execute("SELECT id,library_id,path,name,year,provider_ids,version_of FROM items WHERE type='Movie' ORDER BY id"):
@@ -138,23 +178,55 @@ def rebuild(conn) -> None:
         if key and key[1] and key[2]:
             links[key[0], key[2]].add(key[1])
         movies.append((row["id"], row["version_of"], key))
-    first = {}
-    changes = []
     for item_id, previous, key in movies:
-        primary = None
+        group = None
         if key:
             scope, tmdb, imdb = key
             matches = links.get((scope, imdb))
             if not tmdb and matches and len(matches) == 1:
                 tmdb = next(iter(matches))
             group = (scope, tmdb or imdb)
-            if group in first:
-                primary = first[group]
-            else:
+        yield item_id, previous, group
+
+
+def _episodes(conn, series_id=None):
+    sql = ("SELECT id,library_id,path,series_id,parent_index_number,index_number,version_of "
+           "FROM items WHERE type='Episode'")
+    if series_id is not None:
+        sql += " AND series_id=?"
+    for row in conn.execute(sql + " ORDER BY id", () if series_id is None else (series_id,)):
+        series, season, episode = row["series_id"], row["parent_index_number"], row["index_number"]
+        stem = os.path.splitext(os.path.basename(row["path"]))[0]
+        group = None
+        if (series is not None and season is not None and (episode or 0) > 0
+                and not PART_RE.search(stem) and not MULTI_EP_RE.search(stem)):
+            edition = EDITION_RE.search(stem)
+            group = (row["library_id"], series, season, episode, normalized(edition.group()) if edition else "")
+        yield row["id"], row["version_of"], group
+
+
+def _group(conn, rows) -> None:
+    first = {}
+    changes = []
+    for item_id, previous, group in rows:
+        primary = None
+        if group is not None:
+            primary = first.get(group)
+            if primary is None:
                 first[group] = item_id
         if primary != previous:
             changes.append((primary, item_id))
             if primary:
-                merge_history(conn, item_id, primary)
-                conn.execute("DELETE FROM user_data WHERE item_id=?", (item_id,))
+                _move_history(conn, item_id, primary)
     conn.executemany("UPDATE items SET version_of=? WHERE id=?", changes)
+
+
+def rebuild(conn, *, movies=True, series_ids=None) -> None:
+    """啟動時重建全部版本。局部掃描只重算掃過的劇，不必遍歷整庫單集。"""
+    if movies:
+        _group(conn, _movies(conn))
+    if series_ids is None:
+        _group(conn, _episodes(conn))
+    else:
+        for series_id in series_ids:
+            _group(conn, _episodes(conn, series_id))
