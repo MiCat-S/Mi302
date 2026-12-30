@@ -117,6 +117,7 @@ Endpoints that return empty results so players do not fail: `/Users/{id}/Items/{
 | Endpoint | Notes |
 | --- | --- |
 | `GET, POST /Items/{id}/PlaybackInfo` | Media source |
+| `GET /Videos/{id}/{MediaSourceId}/Subtitles/{index}/Stream.{format}` | External subtitles (`srt`, `ass`, `ssa`, `vtt`), login required. `/Items/…` works too; a start position in ticks may follow the index |
 | `GET, HEAD /Videos/{id}/{name}` | Stream (`stream`, `stream.mkv`, `original.mkv`, …); needs login when `redirect.require_auth` is on |
 | `GET, HEAD /Items/{id}/Download`, `/Items/{id}/File` | Download; always needs login, returns 403 when `server.allow_download` is off |
 | `POST /Sessions/Playing`, `/Sessions/Playing/Progress`, `/Sessions/Playing/Stopped` | Playback progress |

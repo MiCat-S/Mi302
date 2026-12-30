@@ -58,6 +58,20 @@ When it is off, anyone who knows an item id can get the 115 direct link without 
 
 `PlaybackInfo` and downloads are not affected by this switch; they always require login.
 
+## External subtitles
+
+Subtitle files next to a video appear in the player's subtitle menu, together with the ones embedded in the video. There is nothing to set up.
+
+- Formats: `.srt`, `.ass`, `.ssa` and `.vtt`. Image subtitles (`.sup`, `.sub`/`.idx`) are not listed.
+- Location: the same folder as the strm (or video) file, or a subfolder named `Subs` or `Subtitles`.
+- Name: the same as the video, optionally followed by a language and flags separated by dots, for example `Film.srt`, `Film.zh-Hans.forced.srt`, `Film.cht.ass` or `Film.en.sdh.vtt`.
+- Recognised languages include `chs`, `cht`, `zh-CN`, `zh-TW`, `zh-Hans`, `zh-Hant`, `en`, `ja`, `ko` and common European languages. Anything else is shown as written. The flags are `forced`, `sdh` (hard of hearing) and `default`.
+- When a movie has several versions, each version lists only its own subtitles.
+
+Subtitles must be on the local disk. With **Also download nfo, posters and subtitles from 115** (一併下載 115 上的 nfo、海報、字幕, on by default) enabled in the sync options, subtitles stored on 115 are downloaded during sync.
+
+If a player asks for another format, Mi302 converts the file with ffmpeg (the one next to ffprobe). Older GBK (Simplified) and Big5 (Traditional) files can be converted too; mark Big5 files as Traditional in the name, for example `Film.cht.srt`. The original format needs no ffmpeg and is sent to the player unchanged.
+
 ## Downloads
 
 The **Playback** card on the **Settings** tab has **Allow players to download videos** (允許播放器下載影片, `server.allow_download`, on by default).
