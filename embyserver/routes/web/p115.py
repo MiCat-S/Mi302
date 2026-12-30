@@ -281,6 +281,7 @@ def mediainfo_status(request: Request, ctx: AuthContext = Depends(require_admin)
         "on_demand": {
             "enabled": st.config.mediainfo.on_demand, "queue": st.prober.queue_size(),
             "done": st.prober.on_demand_done, "failed": st.prober.on_demand_failed,
+            "last_error": st.prober.on_demand_last_error,
         },
         "result": st.prober.result.as_dict(),
     }

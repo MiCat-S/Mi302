@@ -162,10 +162,26 @@ keep_token 是現在這個請求的（管理員改自己的密碼不會把自己
   需要的部分（檔頭幾 MB；mp4 照 box 找到 moov；其他格式讀檔尾一段），帶著取直鏈的 UA 和 cookie，
   寫進和原檔一樣大的稀疏暫存檔（沒讀的地方不佔空間），ffprobe 讀這個本機檔。
   115 回的不是影片（錯誤網頁、空的）時，錯誤訊息直接寫出 115 回了什麼。
-- 伺服器不支援分段讀取（Range）時，才照舊讓 ffprobe 直接讀網址。
+- 一般影片的伺服器不支援分段讀取（Range）時，才照舊讓 ffprobe 直接讀網址。ISO 會停止並說明原因。
 - 115 同時最多 3 條連線；取直鏈有全域間隔（用單調時鐘，系統時間往回跳也不會卡住）；
   被限流就熔斷（P115Service.breaker），剩下的這次先不做。
 - 錯誤訊息裡的直鏈網址抹掉，不寫進日誌。
+
+## embyserver/disc.py、discfs.py
+
+本機 ISO 和 strm 指向的 ISO 共用同一套光碟目錄與片長分析。網路檔案沿用探測時的直鏈、UA、
+Cookie 和 115 限流處理。從檔名或檔頭辨識 ISO，連同檔頭與影片樣本，每片上限為 32 MiB、48 次讀取。
+只讀 UDF 或 ISO 9660 的指定目錄和檔案，不掛載映像。儲存的容器是 iso，大小是整張映像的大小，
+片長是所選正片的長度。播放仍走原本的串流網址和 302。
+
+- 藍光與 UHD 讀取 [播放清單](https://github.com/lw/BluRay/wiki/PlayItem)，排除重複相同區間及缺檔的清單，
+  選最長的一份。累加各段的播放時間，把章節時間換算成從正片開頭算起，從最長一段取樣。
+- DVD 從 [IFO](https://dvd.sourceforge.net/dvdinfo/ifo.html) 選最長的[節目鏈](https://dvd.sourceforge.net/dvdinfo/pgc.html)，
+  依節目與播放單元換算章節，從該節目鏈起點所在的 VOB 取樣。
+- 最多取 6 MiB 給 ffprobe，搭配光碟記錄的串流和語言。樣本無法辨識時，只採用可讀的光碟資訊。
+  沒有可讀正片或超過上限會報錯。多集光碟只列最長一段正片，多角度取第一個角度，
+  特殊播放順序或片段間切換音軌可能和實際播放不同。未解密或抽出正片供播放。
+- 影片和媒體來源回傳的光碟類型遵循 [Emby 的 VideoType 和 IsoType](https://dev.emby.media/doc/restapi/Item-Information.html)。
 
 ## embyserver/mediainfo.py
 

@@ -93,7 +93,8 @@ When it finishes, the list and the numbers refresh by themselves. The result say
    - The first 6 MB.
    - mp4: follows the top-level boxes to the moov (the video index) and reads only that; nothing extra when the moov is already in the first 6 MB.
    - Other formats: the last 2 MB (Cues in mkv, the last timestamps in ts).
-   The pieces go into a sparse temporary file of the original size (unread parts take no space), ffprobe reads that local file, and it is deleted afterwards. A video usually costs 6 to 9 MB.
+   - Blu-ray / DVD disc images (`.iso`): without mounting the image, reads only the disc directory, playlist/IFO and a short sample of the main feature (capped at 32 MB and 48 reads per disc) to extract resolution, HDR, audio/subtitle tracks, chapters and the longest feature's runtime; playback still uses 302 direct links.
+   The pieces go into a sparse temporary file of the original size (unread parts take no space), ffprobe reads that local file, and it is deleted afterwards. A regular video usually costs 6 to 9 MB.
 4. Other URLs in a strm (for example alist) are read the same way, just without a 115 direct link or cookie; only a server without range support is read by ffprobe directly. Local paths and local videos are read from disk. Neither case counts towards the hourly cap.
 5. The result is written as `X-mediainfo.json` next to the strm file and stored in the database. Chapters come from the video if it has any; otherwise, as in Emby, one chapter is generated every 5 minutes. If the media folder is read-only, the result is kept in the database only.
 6. If the video had no runtime, the probed runtime is filled in.
@@ -110,7 +111,7 @@ The **Media info** card lists failed videos with the reason:
 | 115 回 HTTP 403 | The direct link expired or was refused | Extract again (a new link is fetched) |
 | 115 回了空的內容 (115 returned nothing) | 115 sent an empty response | Extract again |
 | mp4 檔裡找不到 moov (no moov in the mp4) | The mp4 lacks its index, usually because the file on 115 was not uploaded completely | Players most likely cannot play it either; download or replace the file |
-| ffprobe 失敗：…（檔頭 …） (ffprobe failed, with the file header) | The data looks like video but ffprobe cannot parse it; the file may be damaged or in an unsupported format (such as ISO) | The header hex is the first bytes of the file; include it when reporting a problem |
+| ffprobe 失敗：…（檔頭 …） (ffprobe failed, with the file header) | The data looks like video but ffprobe cannot parse it; the file may be damaged or in an unsupported format | The header hex is the first bytes of the file; include it when reporting a problem |
 | 限流 (throttled) | 115 throttled requests and the circuit breaker tripped | See "115 limits" below |
 
 ## Settings

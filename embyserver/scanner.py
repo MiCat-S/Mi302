@@ -799,10 +799,10 @@ class Scanner:
         self._upsert(str(path), fields)
 
     def _runtime_from_media_info(self, path: Path, fields: Dict) -> None:
-        """讀影片旁邊的 X-mediainfo.json（神醫格式）；nfo 沒有片長時用它的。"""
+        """一般影片用媒體資訊補上 NFO 缺少的片長。ISO 則以所選正片的時長為準。"""
         info = self.media_info.sync_sidecar(path)
         ticks = info["source"].get("RunTimeTicks") if info else None
-        if ticks and not fields.get("runtime_ticks"):
+        if ticks and (info["source"].get("IsoType") or not fields.get("runtime_ticks")):
             fields["runtime_ticks"] = int(ticks)
 
     def _container_for(self, path: Path) -> str:

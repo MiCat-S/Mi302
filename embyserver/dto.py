@@ -296,6 +296,10 @@ def media_source_dto(
         ms["MediaStreams"] = subtitles.internal(info)
         if src.get("Container"):
             ms["Container"] = src["Container"]
+        if src.get("IsoType"):
+            ms["IsoType"] = src["IsoType"]
+            ms["RunTimeTicks"] = src.get("RunTimeTicks") or ms["RunTimeTicks"]
+            ms["Size"] = src.get("Size") or ms["Size"]
         for key in ("Bitrate", "Size", "RunTimeTicks"):
             if not ms.get(key) and src.get(key):
                 ms[key] = src[key]
@@ -464,6 +468,8 @@ def _media_fields(db: Database, dto: Dict[str, Any], item: sqlite3.Row, token: O
     groups = prefetch.media if prefetch and prefetch.media is not None else media_files(db, [item])
     files = groups[item["id"]]
     info = files[0].info
+    if info and info["source"].get("IsoType"):
+        dto.update(Container="iso", VideoType="Iso", IsoType=info["source"]["IsoType"])
     if with_media_sources:
         sources = media_sources(item, files, resolve_remote, token, external=prefetch is None)
         dto["MediaSources"] = sources

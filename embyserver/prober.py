@@ -20,10 +20,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
+from . import disc
 from .config import Config, MediaInfoConfig
 from .db import Database
 from .mediainfo import MediaInfoStore, build_sidecar, parse_sidecar, sidecar_path, write_sidecar
@@ -105,7 +106,7 @@ class _Remote:
                     self.p115.breaker.inspect(status=resp.status_code)
                     raise P115Throttled(self.p115.breaker.message())
                 if resp.status_code not in (200, 206):
-                    body = resp.read()[:400]
+                    body = next(resp.iter_bytes(400), b"")
                     raise RuntimeError(f"115 回 HTTP {resp.status_code}{_snippet(body)}")
                 self.content_type = resp.headers.get("content-type", "")
                 if resp.status_code == 206:
@@ -238,6 +239,7 @@ class MediaProber:
         self.workers = Workers(self._stop)  # 整批和打開即探測的執行緒；程式結束時等它們停下
         self.on_demand_done = 0
         self.on_demand_failed = 0
+        self.on_demand_last_error = ""
         self._which: Tuple[float, str, Optional[str]] = (0.0, "", None)  # (查的時間, 設定的路徑, 找到的路徑)
 
     # ---------------- 狀態 ----------------
@@ -347,7 +349,12 @@ class MediaProber:
         target = apply_path_rules(read_strm(path), self.config.redirect.path_rules)
         if not target:
             raise ProbeSkip("strm 是空的")
-        hint = urlsplit(target).path if target.startswith(("http://", "https://")) else target
+        hint = target
+        if target.startswith(("http://", "https://")):
+            parts = urlsplit(target)
+            hint = parts.path
+            if Path(hint).suffix.lower() not in LIBRARY_VIDEO_EXTS:
+                hint = parse_qs(parts.query).get("file_name", [hint])[0]
         pickcode = extract_pickcode(target)
         if pickcode:
             if not self.p115.logged_in:
@@ -386,6 +393,15 @@ class MediaProber:
             raise RuntimeError("ffprobe 沒有讀到任何串流")
         return probe
 
+    def _probe_disc(self, exe: str, reader: disc.Reader) -> dict:
+        def sample(data: bytes, suffix: str) -> list[dict]:
+            with tempfile.TemporaryDirectory(prefix="mi302-probe-") as tmp:
+                path = Path(tmp) / ("sample" + suffix)
+                path.write_bytes(data)
+                return self._ffprobe(exe, str(path), None, shown="ISO 影片樣本")["streams"]
+
+        return disc.probe(reader, sample)
+
     def _probe_remote(self, exe: str, url: str, ua: str, hint: str) -> dict:
         """網路上的影片：Mi302 用一條連線讀需要的幾段，寫進稀疏暫存檔給 ffprobe 讀
         （見 docs/modules.md 的「embyserver/prober.py」）。"""
@@ -398,6 +414,14 @@ class MediaProber:
             if problem:
                 raise RuntimeError(problem)
             total = remote.total
+            if Path(hint).suffix.lower() == ".iso" or disc.is_disc(head):
+                if not remote.ranged or not total:
+                    raise disc.DiscError("探測 ISO 需要伺服器支援分段讀取並回傳檔案大小")
+
+                def read(start: int, count: int) -> bytes:
+                    return remote.read(start, start + count - 1)
+
+                return self._probe_disc(exe, disc.Reader(read, total, head))
             if not remote.ranged or not total:
                 # 不支援分段讀取：只能讓 ffprobe 自己讀網址
                 return self._ffprobe(exe, url, ua)
@@ -428,6 +452,13 @@ class MediaProber:
         url, ua, hint = self._source(path, cancel)
         if url.startswith(("http://", "https://")):
             probe = self._probe_remote(exe, url, ua or PLAIN_UA, hint)
+        elif Path(url).suffix.lower() == ".iso":
+            with open(url, "rb") as image:
+                def read(start: int, count: int) -> bytes:
+                    image.seek(start)
+                    return image.read(count)
+
+                probe = self._probe_disc(exe, disc.Reader(read, os.fstat(image.fileno()).st_size))
         else:
             probe = self._ffprobe(exe, url, None)
         sidecar = build_sidecar(probe, hint)
@@ -442,8 +473,8 @@ class MediaProber:
         ticks = info["source"].get("RunTimeTicks")
         if ticks:
             self.db.execute(
-                "UPDATE items SET runtime_ticks=? WHERE path=? AND (runtime_ticks IS NULL OR runtime_ticks=0)",
-                (int(ticks), str(path)),
+                "UPDATE items SET runtime_ticks=? WHERE path=? AND (? OR runtime_ticks IS NULL OR runtime_ticks=0)",
+                (int(ticks), str(path), bool(info["source"].get("IsoType"))),
             )
         return info
 
@@ -529,6 +560,8 @@ class MediaProber:
             with count:
                 r.failed += 1
                 _add_error(r, f"{path.name}：{exc}")
+            with self._qlock:
+                self._failed[str(path)] = time.time()
             log.warning("探測 %s 失敗：%s", path, exc)
             return
         except Exception as exc:  # 沒預料到的錯誤只算這一項失敗，不能讓整批探測的執行緒死掉
@@ -639,6 +672,7 @@ class MediaProber:
                 for p in dropped:
                     self._failed[p] = now
                 self.on_demand_failed += len(dropped)
+                self.on_demand_last_error = str(exc)
                 log.warning("打開即探測先停下（%s 項）：%s", len(dropped), exc)
                 continue
             except ProbeSkip as exc:
@@ -647,10 +681,12 @@ class MediaProber:
             except (P115Error, RuntimeError, OSError) as exc:
                 self._failed[path] = time.time()
                 self.on_demand_failed += 1
+                self.on_demand_last_error = f"{Path(path).name}：{exc}"
                 log.warning("打開即探測 %s 失敗：%s", Path(path).name, exc)
-            except Exception:  # 沒預料到的錯誤：記下來、跳過這一項，佇列繼續
+            except Exception as exc:  # 沒預料到的錯誤：記下來、跳過這一項，佇列繼續
                 self._failed[path] = time.time()
                 self.on_demand_failed += 1
+                self.on_demand_last_error = f"{Path(path).name}：{type(exc).__name__}"
                 log.exception("打開即探測 %s 時發生未預期的錯誤", Path(path).name)
             with self._qlock:
                 if self._queue and self._queue[0] == path:

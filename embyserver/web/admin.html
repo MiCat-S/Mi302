@@ -2361,7 +2361,7 @@ function miHtml(s) {
   if (!s.ffprobe) h += '<p class="notice warn mt10">找不到 ffprobe，只能讀現成的 X-mediainfo.json。請安裝 ffmpeg（例如 apt install ffmpeg、brew install ffmpeg），或重新執行安裝腳本。</p>';
   if (s.breaker?.tripped) h += `<p class="notice warn mt10">${esc(s.breaker.message)}</p>`;
   const od = s.on_demand || {};
-  if (od.enabled && s.ffprobe && (od.queue || od.done || od.failed)) h += `<p class="hint mt8">打開即探測：排隊中 ${od.queue}，完成 ${od.done}${od.failed ? '，失敗 ' + od.failed : ''}</p>`;
+  if (od.enabled && s.ffprobe && (od.queue || od.done || od.failed)) h += `<p class="hint mt8">打開即探測：排隊中 ${od.queue}，完成 ${od.done}${od.failed ? '，失敗 ' + od.failed : ''}${od.last_error ? '（最近失敗：' + esc(od.last_error) + '）' : ''}</p>`;
   const u = s.usage || {};
   if (u.limit || u.used) h += `<p class="hint mt8">這一小時向 115 取了 ${u.used} 次直鏈${u.limit ? '，上限 ' + u.limit : ''}${u.slowdown > 1 ? `（熔斷剛恢復，先放慢 ${u.slowdown} 倍）` : ''}${u.waiting_until ? '；已達上限，' + fmtTime(u.waiting_until) + ' 後繼續' : ''}</p>`;
   if (!r.started) return h;

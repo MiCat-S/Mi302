@@ -140,6 +140,8 @@ def _video_range(st: dict) -> Tuple[str, Optional[dict]]:
     for sd in st.get("side_data_list") or []:
         if isinstance(sd, dict) and sd.get("side_data_type") == "DOVI configuration record":
             return "DolbyVision", sd
+    if st.get("dolby_vision"):
+        return "DolbyVision", {}
     transfer = st.get("color_transfer")
     if transfer == "smpte2084":
         return "HDR 10", None
@@ -221,6 +223,9 @@ def map_probe(probe: dict, path: str = "") -> dict:
         "RequiresLooping": False, "ReadAtNativeFramerate": False, "HasMixedProtocols": False,
         "RequiredHttpHeaders": {}, "Formats": [], "Chapters": [], "MediaStreams": [],
     }
+    if probe.get("iso_type"):
+        out["IsoType"] = probe["iso_type"]
+        out["Container"] = "iso"
     for st in probe.get("streams") or []:
         kind = st.get("codec_type")
         disp = st.get("disposition") or {}
