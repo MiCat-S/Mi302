@@ -22,7 +22,10 @@ import httpx
 
 from .db import Database
 from .http_util import GuardedClient, header_value
-from .p115_open import AUTH_EXPIRED_CODES, REFRESH_DEAD_CODE, P115OpenClient, P115OpenError
+from .p115_common import (  # noqa: F401  其他模組都從這裡拿 115 的錯誤類別
+    LifeEventGap, ListTally, P115Busy, P115Error, P115Incomplete, P115NotFound, P115Throttled, state_ok,
+)
+from .p115_open import AUTH_EXPIRED_CODES, REFRESH_DEAD_CODES, P115OpenAuthError, P115OpenClient, P115OpenError
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +69,7 @@ BREAKER_META_KEY = "p115_breaker"  # 熔斷狀態存資料庫：重新啟動（�
 # 同一個壞掉的 pickcode 被反覆打（播放器重試、有人亂打）時，每次都問 115 會把帳號打到限流
 BAD_PICKCODE_SECONDS = 60
 BAD_PICKCODE_MAX = 5000
-OPEN_AUTH_CODES = AUTH_EXPIRED_CODES | {REFRESH_DEAD_CODE}  # 開放平台 token 的問題，和 pickcode 無關
+OPEN_AUTH_CODES = AUTH_EXPIRED_CODES | REFRESH_DEAD_CODES  # 開放平台 token 的問題，和 pickcode 無關
 LIFE_OPTION_API = "https://life.115.com/api/1.0/web/1.0/calendar/setoption"
 # 生活事件類型：會改變檔案位置或內容的才處理，瀏覽、星標、標籤等略過
 LIFE_UPLOAD_IMAGE, LIFE_UPLOAD, LIFE_MOVE_IMAGE, LIFE_MOVE = 1, 2, 5, 6
@@ -78,26 +81,6 @@ LIFE_TYPES = {
 }
 
 
-class P115Error(Exception):
-    pass
-
-
-class P115NotFound(P115Error):
-    """目錄或檔案已經不在 115 上（被刪除，或 id 不存在）。"""
-
-
-class LifeEventGap(P115Error):
-    """上次讀到的生活事件已經不在 115 給的範圍內，中間可能有漏掉的事件。"""
-
-
-class P115Throttled(P115Error):
-    """115 限流或登入失效：背景工作（同步、探測）先停下，免得越打越久。"""
-
-
-class P115Busy(P115Error):
-    """115 還在跑別的導出目錄樹任務（同一個帳號同時只能有一個），等了一陣子還是不讓導出。"""
-
-
 # 熔斷：115 的 WAF 很敏感，被限流後還繼續打只會封更久。判定規則參考 xiao-vvv/emby-mediainfo（MIT）。
 BREAKER_COOLDOWN = 45 * 60
 THROTTLE_ERRNOS = {770004}
@@ -107,18 +90,23 @@ LOGIN_WORDS = ("请重新登录", "请重新登陆", "登录失效", "登陆失�
 
 
 class Breaker:
-    """115 被限流時停下背景工作 45 分鐘，期滿自動再試；登入失效要等換 cookie 才恢復。
+    """115 被限流時停下背景工作 45 分鐘，期滿自動再試；cookie 登入失效要等換 cookie 才恢復。
     狀態存在資料庫（給了 db 的話），重新啟動後冷卻期照算。
 
+    限流和登入失效分開記：限流是整個帳號的事，全部停下；登入失效只是 cookie 不能用，授權了開放平台的（has_open）
+    背景工作改走它，只有非用 cookie 不可的（check_cookie：導出目錄樹、刪除…）才停。
     只擋同步、探測這類背景工作；播放時取直鏈照常，不因為背景工作被限流就讓人看不了片。
     """
 
-    def __init__(self, cooldown: float = BREAKER_COOLDOWN, db: Optional[Database] = None):
+    def __init__(self, cooldown: float = BREAKER_COOLDOWN, db: Optional[Database] = None,
+                 has_open: Callable[[], bool] = lambda: False):
         self.cooldown = cooldown
-        self.tripped_at: Optional[float] = None
+        self.has_open = has_open
+        self.tripped_at: Optional[float] = None  # 被限流的時間
         self.recovered_at: Optional[float] = None  # 冷卻期滿的時間；之後一小時背景工作先放慢
         self.reason = ""
         self.login_bad = False
+        self.login_reason = ""
         self._lock = threading.Lock()
         self._db = db
         self._load()
@@ -137,6 +125,9 @@ class Breaker:
         self.recovered_at = saved.get("recovered_at") or None
         self.reason = str(saved.get("reason") or "")
         self.login_bad = bool(saved.get("login_bad"))
+        self.login_reason = str(saved.get("login_reason") or "")
+        if self.login_bad and not self.login_reason:  # 舊版兩種共用一個時間和原因
+            self.login_reason, self.tripped_at, self.reason = self.reason, None, ""
 
     def _save(self) -> None:
         """狀態變了就存（呼叫的人拿著 _lock）。存不進去只記警告：熔斷本身照常作用，只是重新啟動後記不得。"""
@@ -145,31 +136,36 @@ class Breaker:
         try:
             self._db.set_meta(BREAKER_META_KEY, json.dumps({
                 "tripped_at": self.tripped_at, "recovered_at": self.recovered_at, "reason": self.reason,
-                "login_bad": self.login_bad}, ensure_ascii=False))
+                "login_bad": self.login_bad, "login_reason": self.login_reason}, ensure_ascii=False))
         except Exception:
             log.warning("115 熔斷狀態存不進資料庫", exc_info=True)
 
     def trip(self, reason: str, login: bool = False) -> None:
         with self._lock:
-            if self.tripped_at is None or login and not self.login_bad:
+            if not self.login_bad if login else self.tripped_at is None:
                 log.error("115 熔斷%s：%s", "（登入失效）" if login else "", reason)
-            self.tripped_at = time.time()
-            self.reason = reason[:200]
-            self.login_bad = self.login_bad or login
+            if login:
+                self.login_bad, self.login_reason = True, reason[:200]
+            else:
+                self.tripped_at, self.reason = time.time(), reason[:200]
             self._save()
 
-    def reset(self) -> None:
+    def login_renewed(self) -> None:
+        """換了 cookie：登入失效解除。限流是整個帳號、整個網路的事，重新登入不會好，冷卻期照算。"""
         with self._lock:
-            self.tripped_at, self.reason, self.login_bad = None, "", False
+            self.login_bad, self.login_reason = False, ""
             self._save()
 
     @property
     def tripped(self) -> bool:
+        """背景工作要不要停：被限流，或 cookie 失效又沒有開放平台可以用。"""
+        return self.throttled or self.login_bad and not self.has_open()
+
+    @property
+    def throttled(self) -> bool:
         with self._lock:
             if self.tripped_at is None:
                 return False
-            if self.login_bad:
-                return True
             if time.time() - self.tripped_at > self.cooldown:
                 log.warning("115 熔斷冷卻期滿，恢復背景工作（先放慢）：%s", self.reason)
                 # 記冷卻期滿的那一刻，不是現在：停機好幾天之後才啟動的，不必再放慢一小時
@@ -190,18 +186,27 @@ class Breaker:
         if self.tripped:
             raise P115Throttled(self.message())
 
+    @property
+    def cookie_blocked(self) -> bool:
+        """非用 cookie 不可的工作（導出目錄樹、刪除、轉存…）要不要停：cookie 失效就停，不管有沒有開放平台。"""
+        return self.login_bad or self.throttled
+
+    def check_cookie(self) -> None:
+        if self.cookie_blocked:
+            raise P115Throttled(self.message())
+
     def message(self) -> str:
-        if self.login_bad:
-            return f"115 登入失效，請重新掃碼登入（{self.reason}）"
+        if self.login_bad and not self.throttled:
+            return f"115 登入失效，請重新掃碼登入（{self.login_reason}）"
         left = max(0, int((self.tripped_at or time.time()) + self.cooldown - time.time()) // 60)
         return f"115 限流，背景同步暫停中，約 {left} 分鐘後再試（{self.reason}）"
 
     def status(self) -> dict:
-        tripped = self.tripped
+        tripped, tripped_at = self.tripped, self.tripped_at
         return {
-            "tripped": tripped, "reason": self.reason, "login_bad": self.login_bad,
-            "until": int(self.tripped_at + self.cooldown) if tripped and self.tripped_at and not self.login_bad else None,
-            "message": self.message() if tripped else "",
+            "tripped": tripped, "reason": self.reason or self.login_reason, "login_bad": self.login_bad,
+            "until": int(tripped_at + self.cooldown) if tripped_at else None,
+            "message": self.message() if tripped or self.login_bad else "",
         }
 
     def inspect(self, status: Optional[int] = None, data: Optional[dict] = None) -> bool:
@@ -261,8 +266,8 @@ class P115Service:
         open_app_id: str = "",
     ):
         self.db = db
-        self.breaker = Breaker(db=db)
         self.open = P115OpenClient(db, open_app_id, timeout, transport=transport)
+        self.breaker = Breaker(db=db, has_open=lambda: self.open.authorized)
         self.app = app
         self._client = GuardedClient(P115Error, timeout=timeout, follow_redirects=False, transport=transport)
         self._cache: Dict[Tuple[str, str], Tuple[str, float]] = {}
@@ -305,7 +310,7 @@ class P115Service:
             login["app"] = self.app
         self.db.set_meta(LOGIN_META_KEY, json.dumps(login))
         self._account_cache = None
-        self.breaker.reset()  # 換了 cookie，登入失效的熔斷也跟著解除
+        self.breaker.login_renewed()
         with self._cache_lock:
             self._cache.clear()
             self._bad.clear()  # 換了帳號，之前取不到的現在可能取得到
@@ -324,6 +329,11 @@ class P115Service:
     def logged_in(self) -> bool:
         return bool(self.cookies) or self.open.authorized
 
+    @property
+    def cookie_usable(self) -> bool:
+        """有 cookie，而且 115 沒說它失效。"""
+        return bool(self.cookies) and not self.breaker.login_bad
+
     # ---------------- 通道分派：開放平台優先，cookie 備援 ----------------
 
     def _dispatch(self, action: str, open_call, cookie_call):
@@ -331,7 +341,7 @@ class P115Service:
             try:
                 return open_call()
             except (P115OpenError, httpx.HTTPError) as exc:
-                if not self.cookies:
+                if not self.cookie_usable:
                     raise P115Error(f"開放平台{action}失敗：{exc}") from exc
                 log.warning("開放平台%s失敗，改用 cookie：%s", action, exc)
         if not self.cookies:
@@ -341,8 +351,22 @@ class P115Service:
     def dir_id(self, path: str) -> int:
         return self._dispatch("查詢目錄", lambda: self.open.dir_id(path), lambda: self._cookie_dir_id(path))
 
-    def list_dir(self, cid: int) -> List[dict]:
-        return self._dispatch("列目錄", lambda: self.open.list_dir(cid), lambda: self._cookie_list_dir(cid))
+    def list_dir(self, cid: int, partial: bool = False) -> List[dict]:
+        """資料夾裡的項目。115 沒列完整時再列一次，還是不完整就丟 P115Incomplete；partial（只拿來顯示的）照給列到的那些。"""
+        def listing() -> List[dict]:
+            return self._dispatch("列目錄", lambda: self.open.list_dir(cid), lambda: self._cookie_list_dir(cid))
+
+        try:
+            return listing()
+        except P115Incomplete as exc:
+            log.info("%s，再列一次", exc)
+        try:
+            return listing()
+        except P115Incomplete as exc:
+            log.warning("%s", exc)
+            if partial:
+                return exc.entries
+            raise
 
     def dir_ancestors(self, cid: int) -> List[Tuple[int, str]]:
         """由根往下到這個目錄本身，每一層的 (id, 名稱)，不含根目錄；只要一次請求。"""
@@ -355,7 +379,7 @@ class P115Service:
     def make_dir(self, pid: int, name: str, path: str = "") -> int:
         """在 pid 底下建一個資料夾，回傳新的 id。用 cookie 的 POST /files/add（沒實測）：新 id 在回應的 cid 或 file_id
         （也看 data 裡）；都沒有就照 path 查一次。state 假（多半是同名的已經有了）照樣丟 P115Error。"""
-        self.breaker.check()
+        self.breaker.check_cookie()
         body = self._webapi_post("/files/add", {"pid": str(pid), "cname": name})
         data = body.get("data") if isinstance(body.get("data"), dict) else {}
         for value in (body.get("cid"), body.get("file_id"), data.get("cid"), data.get("file_id")):
@@ -370,7 +394,7 @@ class P115Service:
         """把 115 上的這些檔案送進回收站（可以在 115 還原）。要用掃碼或 cookie 登入。"""
         if not self.cookies:
             raise P115Error("刪除 115 上的檔案要用掃碼登入（cookie）")
-        self.breaker.check()
+        self.breaker.check_cookie()
         data = {f"fid[{i}]": str(fid) for i, fid in enumerate(file_ids)}
         data["ignore_warn"] = "1"
         self._webapi_post("/rb/delete", data)
@@ -401,7 +425,7 @@ class P115Service:
                 self.open.recycle_bin_clean()
                 return "open"
             except (P115OpenError, httpx.HTTPError) as exc:
-                if not self.cookies:
+                if not self.cookie_usable:
                     raise P115Error(f"開放平台清空回收站失敗：{exc}") from exc
                 log.warning("開放平台清空回收站失敗，改用 cookie：%s", exc)
         if not self.cookies:
@@ -413,13 +437,14 @@ class P115Service:
         """cid 底下（含所有子目錄）修改時間不早於 since 的檔案，由新到舊。
 
         回傳 {name, id, parent_id, pickcode, size, mtime, sha1}。增量同步用它找出新增、改名、移入的檔案。
+        since 是 0（全部都要）而 115 沒列完整時，給完列到的那些才丟 P115Incomplete：沒列到的不能當成已經刪掉。
         """
         if self.open.authorized:
             try:
                 yield from self.open.iter_changed_files(cid, since)
                 return
             except (P115OpenError, httpx.HTTPError) as exc:
-                if not self.cookies:
+                if not self.cookie_usable:
                     raise P115Error(f"開放平台列出新檔案失敗：{exc}") from exc
                 log.warning("開放平台列出新檔案失敗，改用 cookie：%s", exc)
         if not self.cookies:
@@ -627,7 +652,7 @@ class P115Service:
             self.breaker.inspect(status=resp.status_code)
             raise P115Throttled(f"115 限流（HTTP {resp.status_code}），背景同步暫停 {BREAKER_COOLDOWN // 60} 分鐘")
         data = _json(resp)
-        if not data.get("state", True) and self.breaker.inspect(data=data):
+        if not state_ok(data.get("state")) and self.breaker.inspect(data=data):
             # 限流或登入失效：丟 P115Throttled，同步才不會改成逐層列目錄、越打越多
             raise P115Throttled(self.breaker.message())
         return data
@@ -647,7 +672,7 @@ class P115Service:
     def _webapi_body(self, resp: httpx.Response) -> dict:
         """state 為假就是錯誤，就算旁邊帶著空的 data 也一樣（當成空清單會把本機 strm 全刪掉）。"""
         body = self._api_json(resp)
-        if not body.get("state", True):
+        if not state_ok(body.get("state")):
             raise P115Error(f"115 webapi 錯誤：{body.get('error') or body.get('errNo') or body}")
         return body
 
@@ -665,12 +690,12 @@ class P115Service:
     def _cookie_list_dir(self, cid: int) -> List[dict]:
         """列出目錄的直接子項，回傳 {name, is_dir, id, pickcode, size, mtime}。"""
         out: List[dict] = []
-        offset = 0
+        tally = ListTally()
         while True:
             data = self._webapi_get(
                 "/files",
                 {
-                    "cid": cid, "limit": LIST_PAGE_SIZE, "offset": offset, "show_dir": 1,
+                    "cid": cid, "limit": LIST_PAGE_SIZE, "offset": tally.offset, "show_dir": 1,
                     "cur": 1, "aid": 1, "count_folders": 1, "record_open_time": 0,
                 },
             )
@@ -690,9 +715,9 @@ class P115Service:
                         "mtime": _int(info.get("te") or info.get("tp")),
                     }
                 )
-            offset += len(items)
-            if not items or offset >= _int(data.get("count")):
+            if not tally.page((info.get("fid") or info.get("cid") for info in items), data.get("count")):
                 break
+        tally.check(cid, out)
         return out
 
     def _cookie_dir_ancestors(self, cid: int) -> List[Tuple[int, str]]:
@@ -702,13 +727,13 @@ class P115Service:
         return ancestor_chain(data.get("path"), cid)
 
     def _cookie_changed_files(self, cid: int, since: float) -> Iterator[dict]:
-        offset = 0
+        tally = ListTally()
         while True:
             data = self._webapi_get(
                 "/files",
                 {
                     "cid": cid, "cur": 0, "show_dir": 0, "o": "user_utime", "asc": 0, "custom_order": 2,
-                    "limit": LIST_PAGE_SIZE, "offset": offset, "aid": 1, "count_folders": 0,
+                    "limit": LIST_PAGE_SIZE, "offset": tally.offset, "aid": 1, "count_folders": 0,
                     "record_open_time": 0,
                 },
             )
@@ -730,23 +755,33 @@ class P115Service:
                     "mtime": mtime,
                     "sha1": str(info.get("sha") or "").upper(),  # 檔案內容的 SHA1，找重複用
                 }
-            offset += len(items)
+            more = tally.page((info.get("fid") or info.get("cid") for info in items), data.get("count"))
             # 依修改時間由新到舊排序，整頁都比 since 舊就不用再往下翻
-            if not items or not newer or offset >= _int(data.get("count")):
-                return
+            if not more or since > 0 and not newer:
+                break
+        if since <= 0:
+            tally.check(cid)
 
     def walk(
-        self, cid: int, rel: str = "", delay: float = 0.0, dirs: bool = False
+        self, cid: int, rel: str = "", delay: float = 0.0, dirs: bool = False, incomplete: Optional[List[str]] = None
     ) -> Iterator[Tuple[str, dict]]:
-        """遞迴遍歷，產生 (相對路徑, 檔案資訊)；dirs=True 時資料夾也會產生（在它的內容之前）。"""
-        for entry in self.list_dir(cid):
+        """遞迴遍歷，產生 (相對路徑, 檔案資訊)；dirs=True 時資料夾也會產生（在它的內容之前）。
+        115 沒列完整的資料夾：給了 incomplete 就把路徑記進去、照列到的往下走；沒給就丟 P115Incomplete。"""
+        try:
+            entries = self.list_dir(cid)
+        except P115Incomplete as exc:
+            if incomplete is None:
+                raise
+            incomplete.append(rel)
+            entries = exc.entries
+        for entry in entries:
             child = f"{rel}/{entry['name']}" if rel else entry["name"]
             if entry["is_dir"]:
                 if dirs:
                     yield child, entry
                 if delay:
                     time.sleep(delay)
-                yield from self.walk(entry["id"], child, delay, dirs)
+                yield from self.walk(entry["id"], child, delay, dirs, incomplete)
             else:
                 yield child, entry
 
@@ -759,6 +794,7 @@ class P115Service:
         回傳每個項目相對於 cid 的路徑（各層名稱）；分不出是資料夾還是空的檔案。需要 cookie 登入。
         115 同時只能跑一個導出任務，所以一次只導出一個：同步和找空資料夾同時要導出時，後來的等前一個做完。
         """
+        self.breaker.check_cookie()
         with self._export_lock:
             return self._export_tree(cid, remote, timeout)
 
@@ -879,13 +915,24 @@ class P115Service:
         """after_id 之後的生活事件，由舊到新。
 
         回傳 {id, type, file_id, parent_id, name, is_dir, pickcode, size, mtime}；
-        115 由新到舊給，讀到 after_id（含）以前的事件就停。
+        115 由新到舊給，讀到 after_id（含）以前的事件就停。翻完了還沒讀到：事件太多或太久沒同步，中間可能有漏的，
+        丟 LifeEventGap。
         """
         if not self.cookies:
             raise P115Error("讀取生活事件需要掃碼或 cookie 登入")
-        params = {"type": "", "limit": 64, "offset": 0}
-        # 上次讀到的事件在今天（北京時間）時只查今天，115 的回應會快很多
+        # 上次讀到的事件在今天（北京時間）時只查今天，115 的回應會快很多；今天的清單裡找不到它（那筆紀錄被清掉了、
+        # 清單沒給完整）再不分日期找一次
         day = _life_day(after_time)
+        found = self._life_events_after(after_id, day) if day else None
+        if found is None:
+            found = self._life_events_after(after_id, "")
+        if found is None:
+            raise LifeEventGap("上次同步之後的生活事件超過 115 保留的範圍")
+        return found
+
+    def _life_events_after(self, after_id: int, day: str) -> Optional[List[dict]]:
+        """day 那天（空的是不分日期）after_id 之後的事件，由舊到新；翻完了還沒讀到 after_id 回傳 None。"""
+        params = {"type": "", "limit": 64, "offset": 0}
         if day:
             params["date"] = day
         out: List[dict] = []
@@ -894,6 +941,8 @@ class P115Service:
             items = body.get("list") or []
             for ev in items:
                 if _int(ev.get("id")) <= after_id:
+                    if day and _int(ev.get("id")) != after_id:
+                        return None  # 今天的清單跳過了它：可能還跳過別的
                     out.reverse()
                     return out
                 if _int(ev.get("type")) in LIFE_TYPES:
@@ -902,9 +951,8 @@ class P115Service:
             if not items or params["offset"] >= _int(body.get("count")):
                 break
             params["limit"] = 1000
-        if after_id and not day:
-            # 翻完了還沒讀到上次的位置：事件太多或太久沒同步，中間可能有漏的
-            raise LifeEventGap("上次同步之後的生活事件超過 115 保留的範圍")
+        if after_id:
+            return None
         out.reverse()
         return out
 
@@ -1010,7 +1058,7 @@ def _definitive(exc: P115Error) -> bool:
     if cause is None:
         return True
     if isinstance(cause, P115OpenError):
-        return cause.__cause__ is None and cause.code not in OPEN_AUTH_CODES
+        return cause.__cause__ is None and not isinstance(cause, P115OpenAuthError) and cause.code not in OPEN_AUTH_CODES
     return False
 
 

@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from embyserver.db import Database
-from embyserver.offline115 import OfflineDownloads, OfflineError, clean_urls
+from embyserver.offline115 import OfflineDownloads, OfflineError, _results, clean_urls
 from embyserver.p115 import P115Service
 
 MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
@@ -19,6 +19,8 @@ HASH = "0123456789abcdef0123456789abcdef01234567"
 class Fake:
     def __init__(self):
         self.calls = []
+        self.can_restart = False
+        self.open_down = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()} if request.content else {}
@@ -36,11 +38,17 @@ class Fake:
                 return httpx.Response(200, json={"state": True, "page": 1, "page_count": 1, "count": 2, "tasks": [
                     {"info_hash": HASH, "name": "電影", "size": 1000, "percentDone": 100, "status": 2, "file_id": "9",
                      "wp_path_id": "777", "add_time": 1, "last_update": 2},
-                    {"info_hash": "f" * 40, "name": "劇", "size": 10, "percentDone": 42.5, "status": 1}]})
+                    {"info_hash": "f" * 40, "name": "劇", "size": 10, "percentDone": 42.5, "status": 0},
+                    {"info_hash": "e" * 40, "name": "壞的", "percentDone": 0, "status": 1},
+                    {"info_hash": "d" * 40, "name": "重試中", "percentDone": 5, "status": 3}]})
             if ac == "get_quota_info":
                 return httpx.Response(200, json={"state": True, "surplus": 1490, "count": 1500, "used": 10})
+            if ac == "restart" and not self.can_restart:
+                return httpx.Response(200, json={"state": False, "error_msg": "参数错误"})
             return httpx.Response(200, json={"state": True})
         if path.startswith("/open/offline/"):
+            if self.open_down:
+                return httpx.Response(200, json={"state": False, "message": "系統忙碌", "code": 1})
             if path.endswith("get_task_list"):
                 return httpx.Response(200, json={"state": True, "data": {"page": 1, "page_count": 1, "count": 1, "tasks": [
                     {"info_hash": HASH, "name": "失敗的", "percentDone": 0, "status": -1}]}})
@@ -80,7 +88,8 @@ def test_cookie_add_list_and_quota(monkeypatch):
     assert sent == {"url[0]": MAGNET, "url[1]": "ed2k://|file|a|1|x|/", "wp_path_id": "777", "ac": "add_task_urls",
                     "app_ver": "36.2.28"}
     listing = off.tasks()
-    assert [(t["name"], t["state"], t["percent"]) for t in listing["tasks"]] == [("電影", "done", 100.0), ("劇", "downloading", 42.5)]
+    assert [(t["name"], t["state"], t["percent"]) for t in listing["tasks"]] == [
+        ("電影", "done", 100.0), ("劇", "downloading", 42.5), ("壞的", "failed", 0.0), ("重試中", "waiting", 5.0)]
     assert listing["tasks"][0]["folder_id"] == "777" and listing["quota"] == {"left": 1490, "total": 1500, "used": 10}
     with pytest.raises(OfflineError, match="沒有可以下載的連結"):
         off.add("只有文字", "")
@@ -133,3 +142,55 @@ def test_retry_removes_only_the_failed_record(monkeypatch):
     assert not any(c[1] == "/files/getid" for c in fake.calls)
     with pytest.raises(OfflineError):
         off.retry(HASH, "", 777)  # 沒有原來的連結
+
+
+def test_cookie_retry_uses_restart_when_possible(monkeypatch):
+    """只有 cookie 時先請 115 直接重試，失敗的紀錄不用刪，沒有原來的連結也能重試。"""
+    off, fake = service()
+    fake.can_restart = True
+    assert off.retry(HASH, "", 0)["added"] == 1
+    assert [c[3] for c in fake.calls] == [{"ac": "restart", "info_hash": HASH}]
+
+
+@pytest.mark.parametrize("answer", [
+    httpx.Response(429), httpx.Response(200, json={"state": False, "errno": 99, "error": "请重新登录"}),
+    httpx.Response(200, json={}), httpx.ReadTimeout("x"),
+])
+def test_unclear_restart_keeps_the_failed_record(answer):
+    """限流、登入失效、逾時、沒說成功沒有：115 說不定已經在重試了，不能把紀錄刪掉重新加。"""
+    off, fake = service()
+
+    def handler(request):
+        fake(request)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    off.p115._client._transport = httpx.MockTransport(handler)
+    with pytest.raises(OfflineError):
+        off.retry(HASH, MAGNET, 777)
+    assert [c[3]["ac"] for c in fake.calls] == ["restart"]
+
+
+def test_failed_retry_gives_the_link_back(monkeypatch):
+    """紀錄刪了、重新加入時 115 出錯：錯誤裡要有原來的連結，不然就找不回來了。"""
+    off, _ = service()
+    monkeypatch.setattr(off, "add", lambda *a: (_ for _ in ()).throw(OfflineError("115 出錯")))
+    with pytest.raises(OfflineError, match="magnet:"):
+        off.retry(HASH, MAGNET, 777)
+
+
+def test_state_follows_the_channel_really_used():
+    """開放平台失敗、改用 cookie 讀到的清單：狀態照 cookie 的意思看（1 是失敗，不是下載中）。"""
+    off, fake = service(open_platform=True)
+    fake.open_down = True
+    listing = off.tasks()
+    assert listing["via"] == "cookie" and [t["state"] for t in listing["tasks"]] == ["done", "downloading", "failed", "waiting"]
+
+
+def test_nested_results():
+    """有的回應把每個連結的結果放在 data.result。"""
+    body = {"state": True, "data": {"result": [{"state": True, "url": "a"}, {"state": False, "url": "b", "error_msg": "任務已存在"}]}}
+    assert [(r["url"], r["ok"], r["message"]) for r in _results(body, ["a", "b"])] == [("a", True, ""), ("b", False, "任務已存在")]
+    mixed = {"state": 1, "data": {"result": [{"state": "0", "errno": 10008}, {"state": 1, "errcode": "0"}]}}
+    assert [r["ok"] for r in _results(mixed, ["a", "b"])] == [False, True]

@@ -19,6 +19,7 @@ from ..p115_open import P115OpenError
 from ..settings import SettingsError
 from ..strm_sync import FULL, INCREMENTAL
 from .common import q, state
+from .web.common import json_body
 
 router = APIRouter()
 
@@ -168,8 +169,27 @@ def p115_strm_status(request: Request, ctx: AuthContext = Depends(require_admin)
         "libraries": [{"name": lib.name, "type": lib.type, "paths": lib.paths} for lib in st.config.libraries],
         "base_url": st.strm_sync.base_url,
         "result": st.strm_sync.result.as_dict(),
+        "held": st.strm_sync.held_status(),  # 115 上找不到了、但一次太多先沒刪的 strm，等使用者確認
         "rewrite": st.strm_sync.rewrite_result.as_dict(),
     }
+
+
+@router.post("/p115/strm/held/confirm")
+async def p115_strm_held_confirm(request: Request, ctx: AuthContext = Depends(require_admin)):
+    """使用者看過清單、確認要刪：{id: status 的 held 裡那一筆的 id}。先全量同步那個任務，115 上還是找不到的才刪。"""
+    st = state(request)
+    body = await json_body(request)
+    if not st.p115.logged_in:
+        raise HTTPException(status_code=400, detail="尚未登入 115")
+    if not st.config.p115.strm.delete_stale:
+        raise HTTPException(status_code=409, detail="「跟著刪」已經關掉了，不會刪")
+    try:
+        started = await run_in_threadpool(st.strm_sync.confirm_held, str(body.get("id") or ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not started:
+        raise HTTPException(status_code=409, detail="115 正在同步，等它做完再確認")
+    return {"started": True, "result": st.strm_sync.result.as_dict()}
 
 
 @router.post("/p115/strm/rewrite")

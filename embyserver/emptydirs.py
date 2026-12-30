@@ -20,7 +20,7 @@ from .db import Database
 from .dupes import DELETE_BATCH
 from .filetypes import MEDIA_EXTS
 from .moviepilot import MoviePilotError
-from .p115 import P115Error, P115Throttled
+from .p115 import P115Error, P115Incomplete, P115Throttled
 from .strm_sync import outer_roots, remote_root
 from .workers import Stopped, Workers
 
@@ -271,7 +271,7 @@ class EmptyDirs:
         out: List[str] = []
         for root in roots:
             if root == "/":
-                self.p115.breaker.check()
+                self.p115.breaker.check_cookie()
                 out += ["/" + e["name"] for e in self.p115.list_dir(0) if e["is_dir"]]
             else:
                 out.append(root)
@@ -284,16 +284,20 @@ class EmptyDirs:
         job.listed += len(tree)
         by_parent: Dict[int, List[dict]] = defaultdict(list)
         names: Set[str] = set()
-        for n, info in enumerate(self.p115.iter_changed_files(cid, 0), 1):  # since = 0：全部
-            self.workers.check()
-            names.add(info["name"])
-            by_parent[info["parent_id"]].append(info)
-            if n % 1000 == 1:
-                job.current = f"{root}：列出檔案（{n} 個）"
+        try:
+            for n, info in enumerate(self.p115.iter_changed_files(cid, 0), 1):  # since = 0：全部
+                self.workers.check()
+                names.add(info["name"])
+                by_parent[info["parent_id"]].append(info)
+                if n % 1000 == 1:
+                    job.current = f"{root}：列出檔案（{n} 個）"
+        except P115Incomplete as exc:
+            # 有沒有影音檔看的是目錄樹；這份清單只用來分檔案和資料夾、算大小，少幾個沒關係
+            log.info("找空資料夾：%s：%s", root, exc)
         return classify(tree, names), by_parent
 
     def _scan_root(self, root: str, job: EmptyJob, protected: Set[str], skipped: Counter) -> List[tuple]:
-        self.p115.breaker.check()
+        self.p115.breaker.check_cookie()
         job.current = root
         cid = self.p115.dir_id(root)
         try:
@@ -320,7 +324,7 @@ class EmptyDirs:
             groups.setdefault(posixpath.dirname(rel), []).append(rel)
         rows: List[tuple] = []
         for parent, rels in sorted(groups.items()):
-            self.p115.breaker.check()
+            self.p115.breaker.check_cookie()
             self._pace()
             job.current = _join(root, parent)
             try:
@@ -358,12 +362,16 @@ class EmptyDirs:
         return rows
 
     def _content(self, cid: int) -> Optional[dict]:
-        """資料夾（含子資料夾）裡有什麼：檔案數、資料夾數、大小、前幾個檔名；有影音檔回傳 None。"""
+        """資料夾（含子資料夾）裡有什麼：檔案數、資料夾數、大小、前幾個檔名；有影音檔、115 沒列完整回傳 None。"""
         files, dirs, size, names = 0, 0, 0, []
         stack = [(cid, "")]
         while stack:
             folder, rel = stack.pop()
-            for e in self.p115.list_dir(folder):
+            try:
+                entries = self.p115.list_dir(folder)
+            except P115Incomplete:
+                return None  # 沒列到的可能是影片：不列進清單
+            for e in entries:
                 name = f"{rel}/{e['name']}" if rel else e["name"]
                 if e["is_dir"]:
                     dirs += 1
@@ -405,7 +413,7 @@ class EmptyDirs:
             for r in plan:
                 groups.setdefault(r["parent_cid"], []).append(r)
             for parent, rows in groups.items():
-                self.p115.breaker.check()
+                self.p115.breaker.check_cookie()
                 self._pace()
                 folder = posixpath.dirname(rows[0]["path"])
                 job.current = f"{folder}：重新導出目錄樹確認"

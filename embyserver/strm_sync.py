@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -14,9 +15,10 @@ import shutil
 import sqlite3
 import threading
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
+from typing import Callable, Container, Dict, FrozenSet, Iterable, Iterator, List, Optional, Set, Tuple
 from urllib.parse import quote, unquote
 
 import httpx
@@ -28,7 +30,7 @@ from .mediainfo import SIDECAR_SUFFIX as MEDIAINFO_SUFFIX
 from .mediainfo import sidecar_path as mediainfo_sidecar
 from .p115 import (
     LIFE_COPY_FOLDER, LIFE_DELETE, LIFE_NEW_FOLDER, LIFE_RECEIVE, LIFE_UPLOAD, PLAIN_UA,
-    LifeEventGap, P115Busy, P115Error, P115NotFound, P115Service, P115Throttled, extract_pickcode,
+    LifeEventGap, P115Busy, P115Error, P115Incomplete, P115NotFound, P115Service, P115Throttled, extract_pickcode,
 )
 from .workers import Stopped, Workers
 
@@ -38,14 +40,19 @@ log = logging.getLogger(__name__)
 # 自動偵測到的伺服器位址、各任務的同步進度，存在資料庫 meta
 SERVER_URL_META_KEY = "server_url"
 STATE_META_KEY = "p115_sync_state"
+HELD_META_KEY = "p115_held_deletes"  # 等使用者確認才刪的 strm
 LAST_RESULT_META_KEY = "p115_sync_last_result"  # 上一次同步的結果摘要，重新啟動後網頁照樣顯示
 # 增量同步往回多看一段時間，避免 115 與本機時間差或同一秒上傳的檔案漏掉；重複處理只會判定為「未變」
 INCREMENTAL_OVERLAP = 600
 # 全量同步：115 一次列出的影片少於目錄樹裡的這個比例，代表清單不完整，改成逐層列目錄
 MIN_LISTED_RATIO = 0.9
-# 跟著刪：115 上沒有、同步紀錄裡也沒有的 strm 超過這麼多個、又超過本機的這個比例時不刪（多半是 115 目錄填錯了）
-STALE_GUARD = 100
-STALE_GUARD_RATIO = 0.5
+# 跟著刪：一次要刪的 strm 超過 HOLD_MANY 個，或超過 HOLD_FEW 個又超過本機的 HOLD_RATIO，先按住不刪，等使用者在網頁上確認。
+# 115 目錄填錯、在 115 上誤刪或搬錯整個資料夾時，照刪會把本機媒體庫（連同觀看紀錄）清掉一大半
+HOLD_MANY = 100
+HOLD_FEW = 20
+HOLD_RATIO = 0.5
+SWAP_SUFFIX = ".mi302-tmp"  # 兩個檔案、資料夾互換名字時，其中一個先用的暫時名字
+HELD_FOLDERS = 20  # 等確認的清單在網頁上最多列幾個資料夾
 # 中繼資料（nfo、圖片、字幕）超過這麼大的不下載：正常的不會這麼大，多半是取錯副檔名的檔案
 METADATA_MAX_BYTES = 64 << 20
 # 下載中繼資料時，兩次向 115 取直鏈至少間隔幾秒（request_delay 比較大就照它；設成 0 是使用者明說不要間隔）
@@ -67,6 +74,7 @@ class SyncResult:
     metadata_downloaded: int = 0
     metadata_skipped: int = 0  # 115 限流時先不下載的中繼資料（strm 照常產生），下次全量同步再補
     removed: int = 0
+    held: int = 0  # 要刪的 strm 太多，先按住沒刪、等使用者確認的
     # 增量同步讀到的生活事件數、依事件搬移（移動、改名）的本機檔案或資料夾數
     events: int = 0
     moved: int = 0
@@ -87,6 +95,26 @@ class SyncResult:
         d["replaced"] = len(self.replaced)
         d["changed"] = len(self.changed)
         return d
+
+
+@dataclass(frozen=True)
+class HeldDeletes:
+    """一個任務先按住、等使用者確認才刪的 strm。按住的一定要確認過，或 115 上又有了，才會從這裡拿掉。"""
+
+    task: str  # task_key
+    paths: FrozenSet[str]  # 本機相對路徑
+    total: int  # 這個任務本機共有幾個 strm
+    unknown: int  # 其中幾個不是從這個 115 目錄同步來的（同步紀錄裡沒有）
+
+    @property
+    def id(self) -> str:
+        """確認時帶回來比對，使用者確認的才會是他看到的那一份清單。"""
+        return hashlib.sha1(json.dumps([self.task, sorted(self.paths)]).encode()).hexdigest()[:16]
+
+    def folders(self) -> List[dict]:
+        """照所在資料夾算各有幾個，多的在前面。"""
+        found = Counter(posixpath.dirname(p) for p in self.paths)
+        return [{"path": path, "count": n} for path, n in sorted(found.items(), key=lambda kv: (-kv[1], kv[0]))[:HELD_FOLDERS]]
 
 
 # Mi302 產生的 strm：{伺服器網址}/d/{pickcode}.{副檔名}，可能再附 ?/{原檔名}；伺服器網址可以帶路徑（反向代理的子路徑）
@@ -218,6 +246,31 @@ def _has_video(folder: Path) -> bool:
     return any(p.suffix.lower() in LIBRARY_VIDEO_EXTS for p in folder.rglob("*") if p.is_file())
 
 
+def _too_many(gone: int, total: int) -> bool:
+    """一次要刪的 strm 是不是多到要先問過使用者。"""
+    return gone > HOLD_MANY or gone > HOLD_FEW and gone > total * HOLD_RATIO
+
+
+def _local_strm(folder: Path) -> Iterator[Path]:
+    for dirpath, _, filenames in os.walk(folder):
+        for name in filenames:
+            if name.lower().endswith(".strm"):
+                yield Path(dirpath) / name
+
+
+def _under(path: str, folder: str) -> bool:
+    """相對路徑在不在這個資料夾底下（不含它自己）。"""
+    return path.startswith(folder + "/")
+
+
+def _inside_any(path: str, folders: Container[str]) -> bool:
+    """相對路徑在不在其中一個資料夾底下（不含它自己）。"""
+    while path := posixpath.dirname(path):
+        if path in folders:
+            return True
+    return False
+
+
 def _same_file(a: Path, b: Path) -> bool:
     """兩個路徑是不是磁碟上同一個檔案（大小寫不分的檔案系統上，只差大小寫的名字就是）。"""
     try:
@@ -243,13 +296,11 @@ class _TaskIndex:
             (self.key, file_id, int(is_dir), path),
         )
 
-    def other_at(self, path: str, file_id: int) -> bool:
-        """本機這個檔案是不是另一支 115 檔案的（同名不同副檔名的影片搶同一個 strm 時，只有一支記在這裡；
+    def others_at(self, path: str, file_id: int) -> Set[int]:
+        """本機這個檔案還是哪幾支 115 檔案的（同名不同副檔名的影片搶同一個 strm 時，只有一支記在這裡；
         舊版同步會把它們都記成同一個 strm）。"""
-        return self.db.one(
-            "SELECT 1 FROM p115_index WHERE task=? AND path=? AND is_dir=0 AND file_id<>? LIMIT 1",
-            (self.key, path, file_id),
-        ) is not None
+        return {r["file_id"] for r in self.db.query(
+            "SELECT file_id FROM p115_index WHERE task=? AND path=? AND is_dir=0 AND file_id<>?", (self.key, path, file_id))}
 
     def delete(self, file_id: int) -> None:
         self.db.execute("DELETE FROM p115_index WHERE task=? AND file_id=?", (self.key, file_id))
@@ -265,6 +316,13 @@ class _TaskIndex:
             for r in self.db.query("SELECT file_id, path FROM p115_index WHERE task=? AND is_dir=1", (self.key,))
         }
 
+    def rows(self) -> Dict[int, Tuple[str, bool]]:
+        """115 id → (本機相對路徑, 是不是資料夾)。"""
+        return {
+            r["file_id"]: (r["path"], bool(r["is_dir"]))
+            for r in self.db.query("SELECT file_id, path, is_dir FROM p115_index WHERE task=?", (self.key,))
+        }
+
     def files(self) -> Dict[str, int]:
         """檔案的本機相對路徑 → 115 檔案 id。"""
         return {
@@ -272,14 +330,14 @@ class _TaskIndex:
             for r in self.db.query("SELECT file_id, path FROM p115_index WHERE task=? AND is_dir=0", (self.key,))
         }
 
-    def _tree(self, path: str) -> List:
+    def tree(self, path: str) -> List:
         return self.db.query(
             "SELECT file_id, path FROM p115_index WHERE task=? AND (path=? OR substr(path, 1, ?)=?)",
             (self.key, path, len(path) + 1, path + "/"),
         )
 
     def move_tree(self, old: str, new: str) -> None:
-        rows = self._tree(old)
+        rows = self.tree(old)
         self.db.executemany(
             "UPDATE p115_index SET path=? WHERE task=? AND file_id=?",
             [(new + r["path"][len(old):], self.key, r["file_id"]) for r in rows],
@@ -287,7 +345,7 @@ class _TaskIndex:
 
     def delete_tree(self, path: str) -> None:
         self.db.executemany(
-            "DELETE FROM p115_index WHERE task=? AND file_id=?", [(self.key, r["file_id"]) for r in self._tree(path)]
+            "DELETE FROM p115_index WHERE task=? AND file_id=?", [(self.key, r["file_id"]) for r in self.tree(path)]
         )
 
     def replace_all(self, rows: List[Tuple[int, str, bool]]) -> None:
@@ -399,9 +457,28 @@ class _Ctx:
         self.root = remote_root(task)
         self.local = Path(task.local).expanduser()
         self.index = _TaskIndex(db, task_key(task))
+        self.gone: Set[int] = set()  # 這批生活事件之後 115 上已經沒有的 id（本機可能還有）
+        self.leaving: Set[int] = set()  # 這批生活事件裡等一下要換位置的 id：現在佔的位置可以給別支
         # 刪除、搬走後可能空掉的資料夾；等這一輪事件全處理完再清，
         # 「先刪舊集再上傳新集」中間那一刻資料夾沒有影片，不能就把 nfo、海報清掉
         self.to_prune: Set[Path] = set()
+
+
+@dataclass
+class _Listing:
+    """全量同步時 115 上有什麼。"""
+
+    entries: Iterable[Tuple[str, dict]]  # (相對路徑, 資訊)
+    # 目錄樹裡有、115 卻沒列出來的影片對應的 strm（相對路徑）：不能當成已經刪掉
+    keep: Set[str] = field(default_factory=set)
+    unplaced: int = 0  # 幾個資料夾查不到路徑，裡面的檔案不知道放哪
+    incomplete: List[str] = field(default_factory=list)  # 115 沒列完整的資料夾；逐層列目錄時邊走邊記，entries 走完才算數
+    short: bool = False  # 一次列出的檔案清單不完整。刪不刪是照目錄樹比對的，不受影響，只是可能少了新檔案
+
+    @property
+    def deletable(self) -> bool:
+        """沒列到的能不能當成 115 上已經沒有。"""
+        return not self.unplaced and not self.incomplete
 
 
 class StrmSync:
@@ -427,6 +504,8 @@ class StrmSync:
         self._dirs: Dict[int, Optional[str]] = {}  # 這次同步查過的 115 目錄路徑；None = 已不存在
         self._latest: Optional[Tuple[int, int]] = None
         self._life_enabled = False
+        self._held = self._load_held()  # task_key → 等使用者確認才刪的 strm
+        self._held_changed = False
         self.metadata_pace = METADATA_PACE
         self._last_fetch = 0.0  # 上次為了下載中繼資料向 115 取直鏈的時間（單調時鐘）
 
@@ -442,6 +521,9 @@ class StrmSync:
         keys = {task_key(t) for t in self.tasks}
         stale = [r["task"] for r in self.p115.db.query("SELECT DISTINCT task FROM p115_index") if r["task"] not in keys]
         self.p115.db.executemany("DELETE FROM p115_index WHERE task=?", [(k,) for k in stale])
+        if self._held.keys() - keys:
+            self._held = {k: h for k, h in self._held.items() if k in keys}
+            self._save_held()
 
     @property
     def base_url(self) -> str:
@@ -554,11 +636,12 @@ class StrmSync:
                     if not old:
                         continue
                     path = ctx.local / old[0]
+                    self._change_held(task, lambda p: None if p == old[0] or old[1] and _under(p, old[0]) else p)
                     if old[1]:
                         removed += _clear_tree(path)[1]
                         ctx.index.delete_tree(old[0])
                         continue
-                    if ctx.index.other_at(old[0], fid):
+                    if ctx.index.others_at(old[0], fid):
                         ctx.index.delete(fid)  # strm 是另一支影片在用的，留著
                         continue
                     if path.suffix.lower() == ".strm":
@@ -571,6 +654,8 @@ class StrmSync:
                         path.parent.rmdir()  # 只有空資料夾才刪得掉
                     except OSError:
                         pass
+            if self._held_changed:
+                self._save_held()
         return removed
 
     def clear_local_dir(self, path: str) -> List[str]:
@@ -604,6 +689,76 @@ class StrmSync:
         states = self._states()
         return [states.get(task_key(t), {}) for t in self.tasks]
 
+    # ---------------- 大批刪除先按住 ----------------
+
+    def held_status(self) -> List[dict]:
+        """等使用者確認才刪的 strm，一個任務一筆，給網頁顯示。"""
+        if not self.cfg.delete_stale:
+            return []
+        found = [(t, self._held.get(task_key(t))) for t in self.tasks]
+        return [{"id": h.id, "remote": t.remote, "local": t.local, "count": len(h.paths), "total": h.total,
+                 "unknown": h.unknown, "folders": h.folders()} for t, h in found if h]
+
+    def confirm_held(self, held_id: str) -> bool:
+        """使用者看過清單、確認要刪：在背景把那個任務全量同步一次，這次還是找不到、而且在清單裡的才刪。
+        清單已經換掉丟 ValueError；正在同步回傳 False。"""
+        held = next((h for t in self.tasks if (h := self._held.get(task_key(t))) and h.id == held_id), None)
+        if held is None:
+            raise ValueError("清單已經變了（這段時間又同步過），請重新看過再確認")
+        if not self._begin(FULL):
+            return False
+        self.workers.start(self._run_started, FULL, held)
+        return True
+
+    def _load_held(self) -> Dict[str, HeldDeletes]:
+        raw = self.p115.db.get_meta(HELD_META_KEY)
+        if raw is None:
+            return {}
+        return {k: HeldDeletes(k, frozenset(h["paths"]), h["total"], h["unknown"]) for k, h in json.loads(raw).items()}
+
+    def _save_held(self) -> None:
+        self.p115.db.set_meta(HELD_META_KEY, json.dumps(
+            {k: {"paths": sorted(h.paths), "total": h.total, "unknown": h.unknown} for k, h in self._held.items()}))
+        self._held_changed = False
+
+    def _held_paths(self, task: StrmTask) -> FrozenSet[str]:
+        held = self._held.get(task_key(task))
+        return held.paths if held else frozenset()
+
+    def _set_held(self, task: StrmTask, paths: Iterable[str], total: int = 0, unknown: int = 0) -> None:
+        """換掉這個任務等確認的清單；空的就是沒有要確認的了。"""
+        key, paths = task_key(task), frozenset(paths)
+        if paths:
+            self._held[key] = HeldDeletes(key, paths, total, unknown)
+            self._save_held()
+        elif self._held.pop(key, None):
+            self._save_held()
+
+    def _change_held(self, task: StrmTask, change: Callable[[str], Optional[str]]) -> None:
+        """清單裡的 strm 搬了（change 回傳新路徑）、不用刪了或已經刪了（回傳 None）。一次同步可能改很多次，同步完才存。"""
+        held = self._held.get(task_key(task))
+        if not held:
+            return
+        paths = frozenset(new for p in held.paths if (new := change(p)) is not None)
+        if paths != held.paths:
+            self._held_changed = True  # 由拿著鎖的人在放開之前存
+            if paths:
+                self._held[held.task] = HeldDeletes(held.task, paths, held.total, min(held.unknown, len(paths)))
+            else:
+                del self._held[held.task]
+
+    def _hold(self, ctx: _Ctx, paths: Set[str], total: int, why: str = "一次刪這麼多") -> None:
+        """這些 strm 先按住不刪，等使用者在網頁上確認。"""
+        unknown = len(paths - ctx.index.files().keys())
+        self._set_held(ctx.task, paths, total, unknown)
+        self.result.held += len(paths)
+        log.warning("%s：本機 %s 個 strm 裡有 %s 個在 115 上找不到了（%s 個不在同步紀錄裡），先不刪，等確認",
+                    ctx.root, total, len(paths), unknown)
+        note = f"{ctx.root}：本機有 {len(paths)} 個 strm（共 {total} 個）在 115 上找不到了，{why}，先不刪，等你確認"
+        if unknown > HOLD_FEW:
+            note += f"。其中 {unknown} 個不是從這個 115 目錄同步來的，先看看同步任務的 115 目錄是不是填錯了"
+        self.result.notes.append(note)
+
     # ---------------- 執行 ----------------
 
     def run(self, mode: str = FULL) -> SyncResult:
@@ -622,10 +777,13 @@ class StrmSync:
         self._latest = None
         return True
 
-    def _run_started(self, mode: str) -> SyncResult:
+    def _run_started(self, mode: str, confirmed: Optional[HeldDeletes] = None) -> SyncResult:
+        """confirmed：使用者確認要刪的清單，只全量同步那一個任務。"""
         try:
-            self._run(mode)
+            self._run(mode, confirmed)
         finally:
+            if self._held_changed:
+                self._save_held()
             self.result.running = False
             self.result.finished = time.time()
             self._lock.release()
@@ -665,7 +823,7 @@ class StrmSync:
         except sqlite3.Error as exc:  # 程式正在結束、資料庫已經關了
             log.debug("記不下同步結果：%s", exc)
 
-    def _run(self, mode: str) -> None:
+    def _run(self, mode: str, confirmed: Optional[HeldDeletes] = None) -> None:
         if self.p115.breaker.tripped:
             # 115 限流或登入失效：再打只會封更久，等冷卻期過了再同步
             self.result.notes.append(self.p115.breaker.message() + "，這次不同步")
@@ -675,6 +833,8 @@ class StrmSync:
         full: List[StrmTask] = []
         incremental: List[StrmTask] = []
         for task in self.tasks:
+            if confirmed and task_key(task) != confirmed.task:
+                continue
             if mode == INCREMENTAL and states.get(task_key(task), {}).get("indexed"):
                 incremental.append(task)
             else:
@@ -685,7 +845,9 @@ class StrmSync:
 
         events: Optional[List[dict]] = None
         pointers = [states[task_key(t)].get("life_id") or 0 for t in incremental]
-        if incremental and self.p115.cookies and any(pointers):
+        if incremental and self.p115.cookies and not self.p115.cookie_usable:
+            self.result.notes.append("115 cookie 失效，這次只用開放平台補抓新檔案；115 上刪掉、搬走的，重新掃碼登入後才會跟著變")
+        if incremental and self.p115.cookie_usable and any(pointers):
             first = min((states[task_key(t)] for t in incremental if states[task_key(t)].get("life_id")),
                         key=lambda st: st["life_id"])
             try:
@@ -702,7 +864,7 @@ class StrmSync:
                 self.result.errors.append(f"讀取 115 生活事件失敗：{exc}")
                 log.warning("讀取 115 生活事件失敗，這次只用修改時間補抓：%s", exc)
 
-        jobs = [(t, lambda t=t: self._run_full(t)) for t in full]
+        jobs = [(t, lambda t=t: self._run_full(t, confirmed.paths if confirmed else frozenset())) for t in full]
         jobs += [(t, lambda t=t: self._run_incremental(t, states[task_key(t)], events)) for t in incremental]
         for i, (task, job) in enumerate(jobs):
             if self.p115.breaker.tripped:
@@ -784,6 +946,8 @@ class StrmSync:
     def _full_due(self, now: float) -> bool:
         if self.cfg.full_interval <= 0:
             return False
+        if self.p115.cookies and not self.p115.cookie_usable:
+            return False  # 導不出目錄樹，改用開放平台一個資料夾一個資料夾列容易被限流；等重新掃碼登入再補
         states = self._states()
         done = [states.get(task_key(t), {}).get("full_at") for t in self.tasks]
         done = [t for t in done if t]
@@ -794,7 +958,7 @@ class StrmSync:
         """目前最新的生活事件；全量同步前記下，同步期間發生的事件下次增量再處理。"""
         if self._latest is None:
             self._latest = (0, 0)
-            if self.p115.cookies:
+            if self.p115.cookie_usable:
                 try:
                     if not self._life_enabled:
                         self.p115.enable_life()
@@ -805,8 +969,10 @@ class StrmSync:
                     self.result.notes.append(f"讀不到 115 生活事件（{exc}），這次只依修改時間補抓")
         return self._latest
 
-    def _run_full(self, task: StrmTask) -> None:
-        remote, local = task.remote, Path(task.local).expanduser()
+    def _run_full(self, task: StrmTask, confirmed: FrozenSet[str] = frozenset()) -> None:
+        """confirmed：使用者確認過可以刪的 strm（相對路徑）。"""
+        ctx = _Ctx(task, self.p115.db)
+        remote, local = task.remote, ctx.local
         log.info("開始全量同步 115:%s -> %s", remote, local)
         life = self._latest_event()
         cid = self.p115.dir_id(remote)
@@ -814,17 +980,24 @@ class StrmSync:
         produced: set[str] = set()
         rows: List[Tuple[int, str, bool]] = []
         newest = 0
-        entries, complete, keep = self._full_entries(task, cid)
+        listing = self._full_entries(task, cid)
         metadata: List[Tuple[str, dict]] = []
 
         def place(rel: str, info: dict) -> None:
-            target = self._handle_file(local, rel, info)
-            if target:
-                produced.add(str(target))
-                rows.append((info["id"], target.relative_to(local).as_posix(), False))
+            target = self._target(rel, info)
+            if target is None:
+                return
+            place = target.as_posix()
+            if self._handle_file(local, target, info) is None:
+                # 115 沒給 pickcode，寫不了 strm；檔案還在，原本的（可能在舊位置）照舊留著，不能當成刪掉
+                old = ctx.index.get(info["id"])
+                if old and (local / old[0]).is_file():
+                    place = old[0]
+            produced.add(str(local / place))
+            rows.append((info["id"], place, False))
 
         videos: List[Tuple[str, dict]] = []
-        for rel, info in entries:
+        for rel, info in listing.entries:
             self.workers.check()  # 停下要直接丟出去：照常做完的話，沒列到的檔案會被當成已經刪掉
             if info["is_dir"]:
                 if safe_rel(rel):
@@ -835,9 +1008,17 @@ class StrmSync:
                 videos.append((rel, info))
             else:
                 metadata.append((rel, info))
+        if listing.deletable:
+            here = {fid for fid, _, _ in rows} | {info["id"] for _, info in videos + metadata}
+            ctx.gone = ctx.index.rows().keys() - here
+        # 115 上搬過、改過名的先在本機搬過去，再產生 strm：直接在新位置產生的話，舊的會被當成刪掉、新的當成新片，
+        # 看過、續播點、收藏和刮削資料都不見（平常由生活事件處理；事件讀不到、改跑全量時靠這裡）
+        self._follow_moved_dirs(ctx, [(fid, rel) for fid, rel, _ in rows])
+        videos = self._one_per_strm(remote, local, videos)
+        self._follow_moved_files(ctx, videos)
         # strm 先全部產生（不用問 115），中繼資料最後再一個一個下載（每個要取一次直鏈、要隔開）：
         # 新片不必等前面幾千個 nfo、海報下載完才出現
-        for rel, info in self._one_per_strm(remote, local, videos):
+        for rel, info in videos:
             self.workers.check()
             place(rel, info)
         for rel, info in metadata:
@@ -845,26 +1026,121 @@ class StrmSync:
             place(rel, info)
         # 刪舊 strm、換索引、存進度之前再看一次：最後一項做完才按停止，也照樣不刪、不存（下次同步重做只會是「未變」）
         self.workers.check()
-        index = _TaskIndex(self.p115.db, task_key(task))
-        if keep:
-            # 目錄樹裡有、115 卻沒列出來的影片：strm 和索引都照舊保留
-            known = index.files()
-            rows += [(known[p], p, False) for p in keep if p in known]
-        if self.cfg.delete_stale:
-            if not complete:
-                # 有檔案不知道放哪，當成不存在會誤刪
-                self.result.notes.append(f"{remote}：有資料夾查不到路徑，這次不刪除本機多出來的 strm")
-            elif not produced and not keep and _has_video(local):
-                # 多半是 115 目錄填錯（另一個空資料夾）或 115 沒回完整，不能把整個媒體庫清掉
-                self.result.notes.append(f"{remote}：115 上一支影片都沒列出來，這次不刪除本機的 strm")
+        known = ctx.index.rows()
+        if not listing.deletable:
+            self._note_unlisted(remote, listing)
+            unseen = set(known)  # 沒列到的不知道還在不在：同步紀錄照舊留著，之後的生活事件還要靠它找到本機的檔案
+        else:
+            held: Set[str] = set()
+            if self.cfg.delete_stale:
+                kept = produced | {str(local / p) for p in listing.keep}
+                held = self._hold_stale(ctx, kept, confirmed)
+                self._remove_stale(local, kept | {str(local / p) for p in held})
             else:
-                kept = produced | {str(local / p) for p in keep}
-                self._remove_stale(local, kept | self._unknown_stale(remote, local, kept, index))
-        index.replace_all(rows)
-        self._save_state(
-            task, since=newest or int(time.time()), full_at=int(time.time()), indexed=True,
-            life_id=life[0], life_time=life[1],
-        )
+                self._set_held(task, ())
+            unseen = {fid for fid, (path, is_dir) in known.items() if not is_dir and (path in listing.keep or path in held)}
+        ids, taken = {fid for fid, _, _ in rows}, {path for _, path, _ in rows}
+        rows += [(fid, *known[fid]) for fid in unseen if fid not in ids and known[fid][0] not in taken]
+        ctx.index.replace_all(rows)
+        self._prune_all(ctx)
+        self._save_full_state(task, listing, newest, life)
+
+    def _save_full_state(self, task: StrmTask, listing: _Listing, newest: int, life: Tuple[int, int]) -> None:
+        """檔案清單或生活事件沒讀完整時，保留那一邊的進度，讓下次增量能補抓。"""
+        state = {"since": newest or int(time.time()), "full_at": int(time.time()), "indexed": True}
+        before = self._states().get(task_key(task), {})
+        if before.get("since") and (listing.incomplete or listing.short):
+            state["since"] = before["since"]  # 可能漏了新檔案：下次增量同步從原本的時間再找一次
+        if life[0] or not before.get("life_id"):
+            state.update(life_id=life[0], life_time=life[1])  # 讀不到最新的事件時留著原本的位置，之後接著讀
+        self._save_state(task, **state)
+
+    def _note_unlisted(self, remote: str, listing: _Listing) -> None:
+        if listing.unplaced:
+            self.result.notes.append(f"{remote}：有資料夾查不到路徑，這次不刪除本機多出來的 strm")
+        if listing.incomplete:
+            names = "、".join(p or "最上層" for p in listing.incomplete[:3])
+            self.result.notes.append(
+                f"{remote}：115 沒把 {len(listing.incomplete)} 個資料夾列完整（{names}），可能少了幾支新片，也不刪本機多出來的 strm；下次全量同步再補")
+
+    def _follow_moved_dirs(self, ctx: _Ctx, dirs: List[Tuple[int, str]]) -> None:
+        """115 上換了位置的資料夾，本機整個搬過去（連同只有本機有的刮削資料）。新位置已經有東西的不搬，裡面的影片等一下一支一支搬。"""
+        known = ctx.index.dirs()
+        now = {rel: fid for fid, rel in dirs}
+        moves = []
+        for fid, rel in dirs:
+            old = known.get(fid)
+            if old is None:
+                continue
+            other = now.get(old, fid)
+            if other != fid and known.get(other, old) == old:
+                continue  # 原本的名字給了一個沒見過的資料夾：本機那裡的東西不一定是搬走的這個的，一支一支比對著搬
+            moves.append((fid, old, rel))
+        self._move_in_order(ctx, moves, is_dir=True)
+
+    def _follow_moved_files(self, ctx: _Ctx, videos: List[Tuple[str, dict]]) -> None:
+        """115 上換了位置的影片，本機的 strm 和同名的刮削資料搬過去。舊位置的 strm 已經是別支影片的不搬。"""
+        known = ctx.index.rows()
+        moves = []
+        for rel, info in videos:
+            new, old = self._strm_rel(rel, info), known.get(info["id"])
+            if new and old and not old[1] and old[0] != new and self._points_to(ctx.local / old[0], info):
+                moves.append((info["id"], old[0], new))
+        self._move_in_order(ctx, moves, is_dir=False)
+
+    def _move_in_order(self, ctx: _Ctx, moves: List[Tuple[int, str, str]], is_dir: bool, merge: bool = False) -> None:
+        """本機搬檔案或資料夾：(115 id, 原本的位置, 新位置)，都是相對路徑。
+
+        新位置還被另一個也要搬的佔著（A 改成 B、B 改成 C，整季集數往後移一集），等它先走；互換位置的（繞成一圈）
+        先把一個挪到暫時的名字。新位置有別的東西的不搬；merge（資料夾）時併進去。
+        位置沒變的資料夾也要給：外面那層換成別的同名資料夾時，路徑看起來一樣，它卻會跟著原本那層被搬走。
+        """
+        moving = {old for _, old, new in moves if old != new}
+        pending = {old: (fid, new) for fid, old, new in sorted(moves, key=lambda m: m[1].count("/"))
+                   if old != new or _inside_any(old, moving)}
+
+        def taken(new: str) -> bool:  # 搬進自己原本的位置底下（外面那層換成別的資料夾）也算
+            return new in pending or _inside_any(new, pending)
+
+        while pending:
+            self.workers.check()
+            old = next((o for o, (_, new) in pending.items() if not taken(new)), None)
+            circle = old is None
+            if old is None:
+                old = next(iter(pending))
+            fid, new = pending.pop(old)
+            if circle:
+                to = self._spare_name(ctx, old, is_dir)
+                pending[to] = (fid, new)
+            else:
+                to = new
+                if (ctx.local / to).exists() and not (merge if is_dir else self._replaceable(ctx, to)):
+                    continue
+            if is_dir:
+                self._move_dir(ctx, old, to)  # 同步紀錄裡在它底下的一起改；還沒搬的也要跟著改
+                changed = [(to + p[len(old):] if _under(p, old) else p, job) for p, job in pending.items()]
+                pending = dict(changed)
+                for p in [p for p, job in changed if p == job[1] and not _inside_any(p, pending)]:
+                    del pending[p]  # 跟著上一層就搬到了
+            else:
+                self._move_file(ctx, old, to)
+                ctx.index.drop_others(to, fid)
+                ctx.index.set(fid, to, False)
+
+    @staticmethod
+    def _spare_name(ctx: _Ctx, old: str, is_dir: bool) -> str:
+        """互換名字時先用的暫時名字；上次停在一半留下的不能蓋掉。"""
+        stem, ext = (old, "") if is_dir else (old[:-len(".strm")], ".strm")
+        n = 0
+        while (ctx.local / (name := f"{stem}{SWAP_SUFFIX}{n or ''}{ext}")).exists():
+            n += 1
+        return name
+
+    @staticmethod
+    def _replaceable(ctx: _Ctx, rel: str) -> bool:
+        """本機這個檔案是不是 115 上已經沒有的那支的（刪掉舊版本、把新的改成同一個名字）：可以直接換成新的。"""
+        users = ctx.index.others_at(rel, 0)
+        return bool(users) and users <= ctx.gone
 
     def _one_per_strm(self, remote: str, local: Path, videos: List[Tuple[str, dict]]) -> List[Tuple[str, dict]]:
         """同一個資料夾裡只差副檔名的影片（X.mkv、X.mp4）會對到同一個 X.strm：每個 strm 只給一支。
@@ -919,13 +1195,13 @@ class StrmSync:
             return False
         return bool(current) and current == (info.get("pickcode") or "").lower()
 
-    def _full_entries(self, task: StrmTask, cid: int) -> Tuple[Iterable[Tuple[str, dict]], bool, Set[str]]:
-        """全量同步要處理的 (相對路徑, 資訊)、是否每個檔案都知道位置，以及不能當成已刪除的本機 strm（相對路徑）。
+    def _full_entries(self, task: StrmTask, cid: int) -> _Listing:
+        """全量同步要處理的檔案和資料夾。
 
         有 cookie 時用導出目錄樹；導出、列檔案或查路徑失敗就改回逐層列目錄。115 一直說還有別的導出任務在跑、
         被限流時例外：丟出去，這個任務這次不同步。
         """
-        if self.p115.cookies:
+        if self.p115.cookie_usable:
             try:
                 tree = self.p115.export_tree(cid, task.remote)
                 found = self._tree_entries(task, cid, tree)
@@ -940,12 +1216,20 @@ class StrmSync:
             else:
                 if found is not None:
                     return found
-        return self.p115.walk(cid, delay=self.cfg.request_delay, dirs=True), True, set()
+        incomplete: List[str] = []
+        return _Listing(self.p115.walk(cid, delay=self.cfg.request_delay, dirs=True, incomplete=incomplete), incomplete=incomplete)
 
     def _tree_entries(
         self, task: StrmTask, cid: int, tree: List[Tuple[str, ...]]
-    ) -> Optional[Tuple[List[Tuple[str, dict]], bool, Set[str]]]:
-        files = list(self.p115.iter_changed_files(cid, 0))
+    ) -> Optional[_Listing]:
+        files: List[dict] = []
+        short = False
+        try:
+            for f in self.p115.iter_changed_files(cid, 0):
+                files.append(f)
+        except P115Incomplete as exc:
+            short = True  # 少的幾個在目錄樹裡看得到，下面照目錄樹保留
+            log.warning("%s：%s", task.remote, exc)
         # 列出的影片比目錄樹少很多，代表清單不完整；照這份清單會漏檔、誤刪，改回逐層列目錄
         in_tree = sum(1 for parts in tree if Path(parts[-1]).suffix.lower() in VIDEO_EXTS)
         listed = sum(1 for f in files if Path(f["name"]).suffix.lower() in VIDEO_EXTS)
@@ -981,7 +1265,7 @@ class StrmSync:
         if keep:
             log.warning("115 沒列出目錄樹裡的 %s 個影片，這次保留它們的 strm：%s", len(keep), sorted(keep)[:5])
             self.result.notes.append(f"{task.remote}：115 沒列出目錄樹裡的 {len(keep)} 個影片，這次保留它們的 strm 不刪")
-        return entries, not missing, keep
+        return _Listing(entries, keep, unplaced=len(missing), short=short)
 
     def _resolve_tree_dirs(
         self, task: StrmTask, dirs: Dict[int, str], unmatched: List[int], folders: Set[str], hints: Dict[int, str]
@@ -1044,32 +1328,163 @@ class StrmSync:
                 self._apply_events(ctx, mine)
                 self.workers.check()  # 存讀到哪一筆之前：按了停止就不存，下次重讀（重做只會是「未變」）
                 self._save_state(task, life_id=mine[-1]["id"], life_time=mine[-1]["mtime"])
-        elif not pointer and self.p115.cookies:
+        elif not pointer and self.p115.cookie_usable:
             # 之前沒讀過事件（例如只用開放平台）：從現在開始記
             life = self._latest_event()
             if life[0]:
                 self._save_state(task, life_id=life[0], life_time=life[1])
         self._scan_recent(ctx, state)
-        for folder in sorted(ctx.to_prune, key=lambda f: len(f.parts), reverse=True):
-            self._prune(ctx, folder)
+        self._prune_all(ctx)
 
     # ---------------- 增量：生活事件 ----------------
 
     def _apply_events(self, ctx: _Ctx, events: List[dict]) -> None:
-        """同一個檔案只看最後一個事件，那就是它現在的狀態；依事件發生順序處理。"""
+        """同一個檔案、資料夾只看最後一個事件，那就是它現在的狀態。
+
+        先處理還在的（搬移、改名、新增），再一起算哪些真的沒了，最後才刪：照事件順序邊看邊刪的話，刪掉舊資料夾的事件
+        可能排在影片搬出去的前面，影片連同刮削資料先被刪掉；也沒辦法先知道這一批一共要刪多少。
+        """
         log.info("處理 %s 個 115 生活事件（%s）", len(events), ctx.root)
-        latest = sorted({e["file_id"]: e for e in events}.values(), key=lambda e: e["id"])
-        for ev in latest:
+        moved, added, files, gone = [], [], [], []
+        fate: Dict[str, bool] = {}  # 有事件的，原本的本機相對路徑 → 還在不在
+        for ev in sorted({e["file_id"]: e for e in events}.values(), key=lambda e: e["id"]):
+            self.workers.check()
+            old = ctx.index.get(ev["file_id"])
+            if not old and (ev["type"] == LIFE_DELETE or not ev["is_dir"] and not self._wanted(ev["name"])):
+                continue  # 本機沒有的、跟影片無關的，不必查它在哪裡
+            rel = self._event_rel(ctx, ev)
+            here = rel is not None and (ev["is_dir"] or self._target(rel, ev) is not None)
+            if here:
+                (files if not ev["is_dir"] else moved if old else added).append((ev, rel))
+            elif old:
+                gone.append(ev["file_id"])  # 刪掉、移出任務目錄，或改名成不是影片
+            if old:
+                fate[old[0]] = here
+        ctx.gone = self._gone_ids(ctx, gone, {e["file_id"] for e, _ in moved + files}, fate)
+        # 資料夾先搬，再列新出現的資料夾，最後才放一個一個的檔案
+        self._move_in_order(ctx, [(ev["file_id"], ctx.index.get(ev["file_id"])[0], rel) for ev, rel in moved if rel],
+                            is_dir=True, merge=True)
+        for ev, rel in moved + added:
             self.workers.check()
             try:
-                if ev["type"] == LIFE_DELETE:
-                    self._event_delete(ctx, ev)
-                elif ev["is_dir"]:
-                    self._event_dir(ctx, ev)
-                else:
-                    self._event_file(ctx, ev)
+                self._event_dir(ctx, ev, rel)
             except P115NotFound:
                 continue  # 之後又被刪掉或移走了
+        infos = [(rel, {"id": ev["file_id"], "name": ev["name"], "pickcode": ev["pickcode"], "size": ev["size"],
+                        "mtime": ev["mtime"]}) for ev, rel in files]
+        self._follow_moved_files(ctx, infos)
+        ctx.leaving = {info["id"] for rel, info in infos
+                       if (old := ctx.index.get(info["id"])) and old[0] != self._strm_rel(rel, info)}
+        for ev, rel in moved + added + files:
+            self._know_folder(ctx, ev["parent_id"], rel)
+        for rel, info in infos:
+            self.workers.check()
+            self._place_file(ctx, rel, info)
+        if self.cfg.delete_stale:
+            self._delete_gone(ctx)
+
+    @staticmethod
+    def _know_folder(ctx: _Ctx, cid: int, rel: str) -> None:
+        """記下它所在資料夾的 id：全量同步時是空的資料夾不在同步紀錄裡，不記的話之後它改名、刪掉，本機跟不上。"""
+        folder = posixpath.dirname(rel)
+        if folder and not ctx.index.get(cid):
+            ctx.index.set(cid, folder, True)
+
+    @staticmethod
+    def _gone_ids(ctx: _Ctx, gone: List[int], here: Set[int], fate: Dict[str, bool]) -> Set[int]:
+        """115 上已經沒有的 id：事件說沒了的，和跟著上層資料夾一起沒了的（115 只給資料夾那一筆事件）。
+        資料夾裡面自己有事件的照它自己的；在裡面的子資料夾有事件的，照離它最近的那一層。"""
+        out = set(gone)
+        for fid in gone:
+            path, is_dir = ctx.index.get(fid) or ("", False)
+            if not is_dir:
+                continue
+            for row in ctx.index.tree(path):
+                top = row["path"]
+                while top not in fate:
+                    top = posixpath.dirname(top)
+                if row["file_id"] not in here and not fate[top]:
+                    out.add(row["file_id"])
+        return out
+
+    def _delete_gone(self, ctx: _Ctx) -> None:
+        """刪掉 ctx.gone（115 上已經沒有的）在本機的 strm 和刮削資料。一次太多、或之前就按住的，先不刪，等使用者確認。"""
+        rows = ctx.index.rows()
+        gone = {fid: rows[fid] for fid in ctx.gone if fid in rows}
+        if not gone:
+            return
+        alive = {path for fid, (path, is_dir) in rows.items() if not is_dir and fid not in gone}
+        for fid in [fid for fid, (path, is_dir) in gone.items() if not is_dir and path in alive]:
+            ctx.index.delete(fid)  # 那個檔案是別支在用的（同名重新上傳、舊版同步多記的），本機的不刪
+            del gone[fid]
+        folders: List[str] = []  # 只留最外層的
+        for path in sorted({path for path, is_dir in gone.values() if is_dir}, key=len):
+            if not any(_under(path, f) for f in folders):
+                folders.append(path)
+        inside = {f: {p for p in self._strm_in(ctx, f) if p not in alive} for f in folders}
+        loose = {fid: path for fid, (path, is_dir) in gone.items() if not is_dir and not any(_under(path, f) for f in folders)}
+        strms = {p for p in loose.values() if p.endswith(".strm") and (ctx.local / p).is_file()}
+        strms = strms.union(*inside.values())
+        waiting = self._held_paths(ctx.task)
+        if len(strms) > HOLD_FEW:  # 不然不必數本機一共幾個
+            total = sum(1 for _ in _local_strm(ctx.local))
+            if _too_many(len(strms), total):
+                self._hold(ctx, strms | waiting, total)
+                return
+        more: Set[str] = set()
+        for folder in folders:
+            if inside[folder] & waiting:
+                more |= inside[folder]  # 裡面有等確認的：整個資料夾一起等
+            else:
+                self._delete_folder(ctx, folder, inside[folder], alive)
+        for fid, path in loose.items():
+            if path not in waiting:
+                self._delete_file(ctx, path, alive)
+                ctx.index.delete(fid)
+        if more - waiting:
+            self._hold(ctx, more | waiting, sum(1 for _ in _local_strm(ctx.local)), "同一個資料夾裡有之前先按住的")
+
+    @staticmethod
+    def _strm_in(ctx: _Ctx, folder: str) -> Set[str]:
+        """本機這個資料夾（相對路徑）裡所有的 strm（相對路徑）。"""
+        return {f.relative_to(ctx.local).as_posix() for f in _local_strm(ctx.local / folder)}
+
+    def _delete_folder(self, ctx: _Ctx, folder: str, strms: Set[str], alive: Set[str]) -> None:
+        path = ctx.local / folder
+        if any(_under(p, folder) for p in alive):  # 同一個位置又有了新的資料夾：只刪沒了的那幾支
+            for p in strms:
+                self._delete_file(ctx, p, alive)
+        else:
+            self.result.removed += _clear_tree(path)[0]
+            self.result.changed.append(str(path))
+            log.info("115 上已刪除或移走，本機跟著刪：%s", folder)
+            ctx.to_prune.add(path.parent)
+        for row in ctx.index.tree(folder):
+            if row["file_id"] in ctx.gone:
+                ctx.index.delete(row["file_id"])
+
+    def _delete_file(self, ctx: _Ctx, rel: str, alive: Set[str]) -> None:
+        """刪掉一個本機檔案；是 strm 就連同名的中繼資料一起（115 上還有的不刪），其他檔案不動。"""
+        path = ctx.local / rel
+        doomed = [path]
+        if path.suffix.lower() == ".strm":
+            doomed += [f for f in _sidecars(path.parent, path.stem) if f.relative_to(ctx.local).as_posix() not in alive]
+        for f in doomed:
+            if f.exists():
+                f.unlink()
+                self.result.removed += 1
+        self.result.changed.append(str(path))
+        log.info("115 上已刪除或移走，本機跟著刪：%s", rel)
+        ctx.to_prune.add(path.parent)
+
+    def _event_rel(self, ctx: _Ctx, ev: dict) -> Optional[str]:
+        """事件裡的檔案、資料夾現在在任務目錄裡的相對路徑（任務目錄本身是 ""）；刪掉、移出去了是 None。"""
+        if ev["type"] == LIFE_DELETE:
+            return None
+        parent = self._remote_dir(ev["file_id"] if ev["is_dir"] else ev["parent_id"])
+        if parent is None:
+            return None
+        return _rel(ctx.root, parent if ev["is_dir"] else posixpath.join(parent, ev["name"]))
 
     def _remote_dir(self, cid: int) -> Optional[str]:
         if cid not in self._dirs:
@@ -1097,48 +1512,24 @@ class StrmSync:
         suffix = Path(name).suffix.lower()
         return suffix in VIDEO_EXTS or (suffix in METADATA_EXTS and self.cfg.download_metadata)
 
-    def _event_file(self, ctx: _Ctx, ev: dict) -> None:
-        old = ctx.index.get(ev["file_id"])
-        if not old and not self._wanted(ev["name"]):
-            return  # 跟影片無關的檔案，不必查它在哪裡
-        rel = None
-        parent = self._remote_dir(ev["parent_id"])
-        if parent is not None:
-            rel = _rel(ctx.root, posixpath.join(parent, ev["name"]))
-        info = {"id": ev["file_id"], "name": ev["name"], "pickcode": ev["pickcode"], "size": ev["size"], "mtime": ev["mtime"]}
-        if rel and self._place_file(ctx, rel, info):
-            return
-        if old and self.cfg.delete_stale:
-            # 移出任務目錄，或改名成不是影片
-            self._delete_local(ctx, old[0], old[1], ev["file_id"])
-
-    def _event_dir(self, ctx: _Ctx, ev: dict) -> None:
+    def _event_dir(self, ctx: _Ctx, ev: dict, rel: str) -> None:
+        if not rel:
+            return  # 任務目錄本身
         fid = ev["file_id"]
         old = ctx.index.get(fid)
-        current = self._remote_dir(fid)
-        rel = _rel(ctx.root, current) if current is not None else None
-        if rel == "":
-            return  # 任務目錄本身
-        if rel is None:
-            if old and self.cfg.delete_stale:
-                self._delete_local(ctx, old[0], True)
-            return
-        if old and old[0] != rel:
-            self._move_dir(ctx, old[0], rel)
         ctx.index.set(fid, rel, True)
         if (not old and ev["type"] != LIFE_NEW_FOLDER) or ev["type"] in (LIFE_UPLOAD, LIFE_RECEIVE, LIFE_COPY_FOLDER):
             # 新出現在任務目錄裡的資料夾（上傳、接收、複製、從外面移進來）：列出裡面的檔案
-            for sub, info in self.p115.walk(fid, rel, self.cfg.request_delay, dirs=True):
+            incomplete: List[str] = []
+            for sub, info in self.p115.walk(fid, rel, self.cfg.request_delay, dirs=True, incomplete=incomplete):
                 self.workers.check()
                 if info["is_dir"]:
+                    ctx.gone.discard(info["id"])
                     ctx.index.set(info["id"], sub, True)
                 else:
                     self._place_file(ctx, sub, info)
-
-    def _event_delete(self, ctx: _Ctx, ev: dict) -> None:
-        old = ctx.index.get(ev["file_id"])
-        if old and self.cfg.delete_stale:
-            self._delete_local(ctx, old[0], old[1], ev["file_id"])
+            if incomplete:
+                self._note_unlisted(ctx.root, _Listing((), incomplete=incomplete))
 
     # ---------------- 增量：依修改時間補抓 ----------------
 
@@ -1154,6 +1545,7 @@ class StrmSync:
             parent = self._remote_dir(info["parent_id"])
             rel = _rel(ctx.root, posixpath.join(parent, info["name"])) if parent is not None else None
             if rel:
+                self._know_folder(ctx, info["parent_id"], rel)
                 self._place_file(ctx, rel, info)
         self.workers.check()
         self._save_state(ctx.task, since=newest, incremental_at=int(time.time()))
@@ -1175,11 +1567,8 @@ class StrmSync:
             return Path(rel)
         return None
 
-    def _handle_file(self, local: Path, rel: str, info: dict) -> Optional[Path]:
+    def _handle_file(self, local: Path, target: Path, info: dict) -> Optional[Path]:
         """依副檔名產生 strm 或下載中繼資料，回傳本機檔案路徑（略過的檔案回傳 None）。"""
-        target = self._target(rel, info)
-        if target is None:
-            return None
         if target.suffix == ".strm":
             if not self._write_strm(local / target, info):
                 return None
@@ -1192,20 +1581,28 @@ class StrmSync:
         target = self._target(rel, info)
         if target is None:
             return None
-        if target.suffix == ".strm" and ctx.index.other_at(target.as_posix(), info["id"]):
-            if self._points_to(ctx.local / target, info):
-                ctx.index.drop_others(target.as_posix(), info["id"])  # strm 本來就是這支的：舊版同步多記的拿掉
+        ctx.gone.discard(info["id"])
+        users = ctx.index.others_at(target.as_posix(), info["id"]) if target.suffix == ".strm" else set()
+        if users:
+            if users <= ctx.gone | ctx.leaving or target.as_posix() in self._held_paths(ctx.task) or self._points_to(ctx.local / target, info):
+                # 原本那支 115 上已經沒有了（刪掉重新上傳）、或也換了位置（兩支互換名字），位置讓給新的；
+                # 或 strm 本來就是這支的，舊版同步多記的拿掉
+                ctx.index.drop_others(target.as_posix(), info["id"])
             else:
                 # 同一個資料夾裡只差副檔名的另一支已經在用這個 strm：照全量同步的規則留原本那支
                 log.warning("115 上的 %s 和另一支影片對到同一個 strm，沒有產生 strm", rel)
                 self.result.notes.append(
                     f"{posixpath.join(ctx.root, rel)}：同一個資料夾裡有只差副檔名的另一支影片在用 {target.name}，沒有產生 strm")
+                if ctx.index.get(info["id"]):
+                    ctx.gone.add(info["id"])  # 搬進來沒有位置：原本位置的 strm 照刪掉的算
                 return None
         old = ctx.index.get(info["id"])
         if old and not old[1] and old[0] != target.as_posix():
             self._move_file(ctx, old[0], target.as_posix())
-        path = self._handle_file(ctx.local, rel, info)
+        path = self._handle_file(ctx.local, target, info)
         ctx.index.set(info["id"], target.as_posix(), False)
+        if path:  # 115 上又有了：不用刪了
+            self._change_held(ctx.task, lambda p: None if p == target.as_posix() else p)
         return path
 
     def _move_file(self, ctx: _Ctx, old: str, new: str) -> None:
@@ -1213,9 +1610,8 @@ class StrmSync:
         if not src.is_file():
             return
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.suffix.lower() == ".strm":
-            self._move_sidecars(src, dst)
-        shutil.move(str(src), str(dst))
+        self._change_held(ctx.task, lambda p: None if p == new else new if p == old else p)
+        self._move_over(src, dst)
         self._repath(src, dst, is_dir=False)
         self.result.moved += 1
         self.result.changed += [str(src), str(dst)]
@@ -1239,18 +1635,30 @@ class StrmSync:
                 (new, n, old, n, old + os.sep, n, old + "#"),
             )
 
-    def _move_sidecars(self, src: Path, dst: Path) -> None:
-        """strm 改名或搬家時，X.nfo、X-poster.jpg 這些跟著改成新名字（已有同名檔的不動）。"""
+    def _move_over(self, src: Path, dst: Path) -> None:
+        """搬一個檔案；是 strm 就連同刮削資料。新位置有舊版本的 strm 時換掉它，舊版本的媒體資訊作廢。"""
+        if src.suffix.lower() == ".strm":
+            replace = dst.exists() and not _same_file(src, dst)
+            if replace:
+                mediainfo_sidecar(dst).unlink(missing_ok=True)
+                self.p115.db.execute("DELETE FROM media_info WHERE path=?", (str(dst),))
+            self._move_sidecars(src, dst, replace)
+        shutil.move(str(src), str(dst))
+
+    def _move_sidecars(self, src: Path, dst: Path, replace: bool = False) -> None:
+        """strm 改名或搬家時，X.nfo、X-poster.jpg 這些跟著改成新名字；已有同名檔的不動（replace 時換掉）。"""
         for f in _sidecars(src.parent, src.stem):
             moved = dst.parent / (dst.stem + f.name[len(src.stem):])
-            if not moved.exists():
+            if replace or not moved.exists():
                 shutil.move(str(f), str(moved))
 
     def _move_dir(self, ctx: _Ctx, old: str, new: str) -> None:
         src, dst = ctx.local / old, ctx.local / new
+        stuck: Set[str] = set()
         if src.is_dir():
             if dst.exists():
-                self._merge_dir(src, dst)
+                self._merge_dir(ctx, src, dst)
+                stuck = self._strm_in(ctx, old)
             else:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(src), str(dst))
@@ -1259,41 +1667,38 @@ class StrmSync:
             self.result.changed += [str(src), str(dst)]
             log.info("115 上移動或改名資料夾，本機跟著搬：%s -> %s", old, new)
             ctx.to_prune.add(src.parent)
+        left = [(row["file_id"], row["path"]) for row in ctx.index.tree(old) if row["path"] in stuck]
         ctx.index.move_tree(old, new)
+        self._change_held(ctx.task, lambda p: new + p[len(old):] if _under(p, old) else p)
+        for fid, path in left:  # 新位置的 strm 是另一支還在的（只差副檔名）：留在原本位置的照刪掉的算
+            ctx.index.set(fid, path, False)
+            ctx.gone.add(fid)
 
-    def _merge_dir(self, src: Path, dst: Path) -> None:
-        for child in list(src.iterdir()):
+    def _merge_dir(self, ctx: _Ctx, src: Path, dst: Path) -> None:
+        """src 裡的東西併進已經有的 dst。同名的檔案留 dst 的；strm 例外：dst 那支 115 上已經沒有了就換成 src 的，連同刮削資料。"""
+        children = sorted(src.iterdir(), key=lambda p: p.suffix.lower() != ".strm")  # strm 先，它的刮削資料跟著它走
+        for child in children:
             target = dst / child.name
+            if not child.exists():
+                continue  # 剛才跟著 strm 搬走了
             if child.is_dir() and target.is_dir():
-                self._merge_dir(child, target)
+                self._merge_dir(ctx, child, target)
             elif not target.exists():
                 shutil.move(str(child), str(target))
+            elif child.suffix.lower() == ".strm" and not _same_file(child, target):
+                rel = target.relative_to(ctx.local).as_posix()
+                if self._replaceable(ctx, rel):
+                    self._change_held(ctx.task, lambda p: None if p == rel else p)
+                    self._move_over(child, target)
+                    self.result.changed.append(str(target))
         try:
             src.rmdir()
         except OSError:
             pass
 
-    def _delete_local(self, ctx: _Ctx, rel: str, is_dir: bool, file_id: Optional[int] = None) -> None:
-        """115 上刪除或移出任務目錄：刪掉 strm 和它的中繼資料，其他檔案不動。"""
-        path = ctx.local / rel
-        if not is_dir and file_id is not None and ctx.index.other_at(rel, file_id):
-            ctx.index.delete(file_id)  # strm 是另一支影片在用的（舊版同步把同名不同副檔名的都記成同一個 strm）
-            return
-        if is_dir:
-            self.result.removed += _clear_tree(path)[0]
-            ctx.index.delete_tree(rel)
-        else:
-            if path.suffix.lower() == ".strm":
-                for f in _sidecars(path.parent, path.stem):
-                    f.unlink(missing_ok=True)
-                    self.result.removed += 1
-            if path.exists():
-                path.unlink()
-                self.result.removed += 1
-            ctx.index.delete_tree(rel)
-        self.result.changed.append(str(path))
-        log.info("115 上已刪除或移走，本機跟著刪：%s", rel)
-        ctx.to_prune.add(path.parent)
+    def _prune_all(self, ctx: _Ctx) -> None:
+        for folder in sorted(ctx.to_prune, key=lambda f: len(f.parts), reverse=True):
+            self._prune(ctx, folder)
 
     def _prune(self, ctx: _Ctx, folder: Path) -> None:
         """由下往上清掉空資料夾；開了 delete_stale 時，已經沒有影片的資料夾裡的中繼資料也一起刪。
@@ -1424,29 +1829,33 @@ class StrmSync:
                         raise P115Error(f"內容超過 {METADATA_MAX_BYTES >> 20} MB，不像中繼資料，不下載")
                     f.write(chunk)
 
-    def _unknown_stale(self, remote: str, local: Path, kept: Set[str], index: "_TaskIndex") -> Set[str]:
-        """這次要刪的 strm 裡，同步紀錄沒記過的（不是從這個 115 目錄同步來的）一大批時，這些先不刪，回傳它們。
+    def _hold_stale(self, ctx: _Ctx, kept: Set[str], confirmed: FrozenSet[str]) -> Set[str]:
+        """這次要刪的 strm（本機有、kept 沒有的）太多，或 115 上一支影片都沒有：先按住，回傳它們。使用者確認過的不算在內。
 
-        115 上刪掉、移走的檔案，同步紀錄裡都有，照刪。紀錄裡沒有的一大批，多半是 115 目錄改填成了另一個也有影片的
-        資料夾（本機資料夾沒換），照刪會把本機媒體庫清掉一大半；只差幾個的照刪。
-        """
-        known = set(index.files())
-        total, unknown = 0, set()
-        for dirpath, _, filenames in os.walk(local):
-            for name in filenames:
-                if not name.lower().endswith(".strm"):
-                    continue
-                total += 1
-                path = Path(dirpath) / name
-                if str(path) not in kept and path.relative_to(local).as_posix() not in known:
-                    unknown.add(str(path))
-        if len(unknown) <= STALE_GUARD or len(unknown) <= total * STALE_GUARD_RATIO:
-            return set()
-        log.warning("%s：本機 %s 個 strm 裡有 %s 個 115 上沒有、同步紀錄裡也沒有，不刪", remote, total, len(unknown))
-        self.result.notes.append(
-            f"{remote}：本機有 {len(unknown)} 個 strm（共 {total} 個）在 115 上找不到、同步紀錄裡也沒有，不像是 115 上刪掉的，"
-            "多半是同步任務的 115 目錄填錯了，這次不刪。確認沒填錯的話，自己刪掉本機這些 strm")
-        return unknown
+        同步來的（同步紀錄裡有的）只看它們自己多不多：本機資料夾裡放了一大批別的工具產生的 strm 時，那一批一直按著，
+        115 上刪掉的照樣跟著刪。"""
+        lowered = {p.lower() for p in kept}
+        gone, total = set(), 0
+        for path in _local_strm(ctx.local):
+            total += 1
+            if str(path) not in kept and str(path).lower() not in lowered:  # 只改了大小寫的不算刪掉
+                gone.add(path.relative_to(ctx.local).as_posix())
+        gone -= confirmed
+        synced = gone & ctx.index.files().keys()
+        if not any(p.lower().endswith(".strm") for p in kept):
+            held, why = gone, "115 上一支影片都沒列出來"
+        elif _too_many(len(synced), total):
+            held, why = gone, "一次刪這麼多"
+        elif _too_many(len(gone), total):
+            held, why = gone - synced, "一次刪這麼多"
+        else:
+            held, why = set(), "之前先按住的還沒確認"
+        held = held | gone & self._held_paths(ctx.task)  # 按住過的，剩再少也要確認過才刪
+        if held:
+            self._hold(ctx, held, total, why)
+        else:
+            self._set_held(ctx.task, ())
+        return held
 
     def _remove_stale(self, local: Path, produced: set[str]) -> None:
         """刪除 115 上已不存在的 strm，以及跟著它的中繼資料。

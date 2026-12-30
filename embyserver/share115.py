@@ -214,7 +214,7 @@ class ShareTransfer:
         while len(share["items"]) < SNAP_MAX:
             if offset and self._pause():
                 break
-            self.p115.breaker.check()
+            self.p115.breaker.check_cookie()
             body = self.p115._webapi_get("/share/snap", {"share_code": code, "receive_code": receive_code, "cid": 0,
                                                          "offset": offset, "limit": SNAP_PAGE})
             page_info, count, items, raw = _snap_page(body)
@@ -258,7 +258,7 @@ class ShareTransfer:
             raise ShareError("還沒設定 MoviePilot，「整理到」只能選先不整理")
         if self.job.running:  # 先擋一次，免得白問 115
             raise ShareError("已經在轉存了，等它做完")
-        if self.p115.breaker.tripped:
+        if self.p115.breaker.cookie_blocked:
             raise ShareError(self.p115.breaker.message())
         try:
             cid = self.p115.dir_id(folder)
@@ -319,7 +319,7 @@ class ShareTransfer:
         if job.stopping:
             job.stopped = True
             return "按了停止，這個沒有轉存"
-        if self.p115.breaker.tripped:  # 不然每一個都要等到逾時，或報看不懂的錯
+        if self.p115.breaker.cookie_blocked:  # 不然每一個都要等到逾時，或報看不懂的錯
             job.error = self.p115.breaker.message()
             return f"{job.error}；這個沒有轉存"
         return ""
@@ -357,7 +357,7 @@ class ShareTransfer:
     def _receive(self, share: dict, cid: int, path: str) -> None:
         """POST /share/receive（沒實測）：勾的項目轉存到暫存子資料夾。115 回錯誤就照原文顯示。"""
         try:
-            self.p115.breaker.check()
+            self.p115.breaker.check_cookie()
             self.p115._webapi_post("/share/receive", {
                 "share_code": share["code"], "receive_code": share["receive_code"], "file_id": ",".join(share["ids"]),
                 "cid": str(cid)})
@@ -392,12 +392,12 @@ class ShareTransfer:
             raise ShareError(f"程式要結束，沒等到 115 轉存完；檔案會在 {path}，到「瀏覽 115」把它加進整理")
 
     def _list(self, cid: int) -> List[dict]:
-        self.p115.breaker.check()
+        self.p115.breaker.check_cookie()
         return self.p115.list_dir(cid)
 
     def _count(self, cid: int) -> Optional[int]:
         """資料夾裡（含子資料夾）有幾個檔案：GET /category/get 的 count（是字串）；讀不到、看不懂回傳 None。"""
-        self.p115.breaker.check()
+        self.p115.breaker.check_cookie()
         try:
             body = self.p115._webapi_get("/category/get", {"cid": cid, "aid": 1})
         except P115Throttled:
@@ -428,7 +428,7 @@ class ShareTransfer:
         if job.target != "path" or not live:
             return
         why = ("程式要結束" if self.workers.stop.is_set() else "按了停止" if job.stopping
-               else self.p115.breaker.message() if self.p115.breaker.tripped else "")
+               else self.p115.breaker.message() if self.p115.breaker.cookie_blocked else "")
         if why:
             job.stopped = job.stopped or job.stopping
             for e in live:

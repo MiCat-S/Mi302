@@ -62,7 +62,7 @@ def sync_root(tasks, path: str) -> Optional[str]:
 def list_folder(p115, db: Database, tasks, cid: int, path: str, offset: int = 0) -> dict:
     """列出 115 資料夾：子資料夾、檔案（影片附上媒體庫資訊）。path 空的時候向 115 查。
     檔案照名稱排，一次給 MAX_FILES 個，從第 offset 個開始（網頁「再載入」用）。"""
-    entries = p115.list_dir(cid)
+    entries = p115.list_dir(cid, partial=True)
     if not path:
         path = "/" + "/".join(name for _, name in p115.dir_ancestors(cid)) if cid else "/"
     path = "/" + path.strip("/") if path.strip("/") else "/"

@@ -292,7 +292,8 @@ class Reorganizer:
         local_dirs: List[str] = []
         entries: dict = {}
         try:
-            entries = {e["id"]: e for e in self.p115.list_dir(parent_cid)}
+            # 只看勾的在不在裡面，沒列完整也沒關係：沒列到的當成不在，不會刪
+            entries = {e["id"]: e for e in self.p115.list_dir(parent_cid, partial=True)}
             pick = [i for i in ids if i in entries]
             if len(pick) != len(ids):
                 raise ReorgError("勾的有些已經不在這個資料夾裡（清單可能已經過期），請重新整理清單")

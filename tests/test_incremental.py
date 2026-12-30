@@ -4,10 +4,11 @@ import time
 from pathlib import Path
 
 import httpx
+import pytest
 
 from embyserver.db import Database
 from embyserver.mediainfo import sidecar_path
-from embyserver.p115 import P115Service
+from embyserver.p115 import LIFE_UPLOAD, LifeEventGap, P115Error, P115Service
 from embyserver.strm_sync import FULL, INCREMENTAL, _sidecars, _TaskIndex, task_key
 
 from fakes import T0, Fake115, make
@@ -98,7 +99,7 @@ def test_delete_stale_keeps_moviepilot_metadata(tmp_path: Path):
     assert (media / "電影" / "Other (2003).strm").exists() and r.removed == 0
     assert any("一支影片都沒列出來" in n for n in r.notes)
 
-    # 115 目錄改填成另一個也有影片的資料夾：本機一大批 strm 不在同步紀錄裡，不刪；紀錄裡有的照刪，只差幾個的也照刪
+    # 本機一大批 strm 不在同步紀錄裡（115 目錄改填成別的、或別的工具產生的）：先按住；紀錄裡有的照刪，只差幾個的也照刪
     other_movie = {"fid": 9, "cid": 101, "n": "Other (2003).mkv", "pc": "z" * 17, "s": 900_000_000, "te": T0}
     fake.files = [other_movie]
     sync.run()
@@ -108,12 +109,16 @@ def test_delete_stale_keeps_moviepilot_metadata(tmp_path: Path):
         (library / f"片{i}.strm").write_text(f"http://x/{i}")
     fake.files = [{**other_movie, "fid": 10, "n": "New (2005).mkv", "pc": "y" * 17}]
     r = sync.run()
-    assert len(list(library.glob("*.strm"))) == 150 and any("115 目錄填錯了" in n for n in r.notes)
+    assert len(list(library.glob("*.strm"))) == 150 and r.held == 150 and any("填錯" in n for n in r.notes)
+    assert sync.held_status()[0]["unknown"] == 150
     assert not (media / "電影" / "Other (2003).strm").exists()
     for f in list(library.glob("*.strm"))[:140]:
         f.unlink()
     r = sync.run()
-    assert not list(library.glob("*.strm")) and not any("填錯" in n for n in r.notes)
+    assert len(list(library.glob("*.strm"))) == 10 and r.held == 10  # 按住過的，剩再少也要確認過才刪
+    sync._set_held(sync.tasks[0], ())
+    r = sync.run()
+    assert not list(library.glob("*.strm")) and r.held == 0  # 沒按住過、只差幾個的照刪
 
 
 def test_account_info():
@@ -389,3 +394,48 @@ def test_replace_episode_keeps_show_metadata(tmp_path: Path):
     assert not r.errors and r.events == 2
     assert not (show / "Dark.S01E01.strm").exists() and (show / "Dark.S01E01.v2.strm").exists()
     assert (show / "tvshow.nfo").exists() and (show / "poster.jpg").exists()
+
+
+def test_life_event_gap_on_the_same_day(monkeypatch):
+    """上次讀到的事件在今天、今天的清單裡卻找不到它：不分日期再找一次，還是沒有才算斷了（以前默默接受，漏掉中間的事件）。"""
+    now = 1_700_000_000 + 12 * 3600
+    monkeypatch.setattr("embyserver.p115.time.time", lambda: now)
+    whole = [{"id": str(i), "type": 2, "file_id": str(i), "parent_id": "1", "file_name": f"{i}.mkv", "update_time": now - 60}
+             for i in (105, 104, 103)]
+    asked = []
+
+    def handler(request):
+        day = request.url.params.get("date")
+        asked.append(day)
+        items = whole[:1] if day else whole
+        return httpx.Response(200, json={"state": True, "data": {"count": len(items), "list": items}})
+
+    svc = P115Service(Database(":memory:"), initial_cookies="UID=1", transport=httpx.MockTransport(handler))
+    assert [e["id"] for e in svc.life_events(103, now - 600)] == [104, 105]
+    assert asked[0] and asked[-1] is None  # 先查今天，再不分日期
+    with pytest.raises(LifeEventGap):
+        svc.life_events(50, now - 600)
+    asked.clear()
+    assert [e["id"] for e in svc.life_events(105, now - 600)] == [] and len(asked) == 1  # 今天就找得到的不多問
+
+    # 今天的清單跳過了上次那一筆、直接給更舊的：可能還跳過別的，一樣要再找一次
+    def skipping(request):
+        items = [ev for ev in whole if ev["id"] != "104"] if request.url.params.get("date") else whole
+        return httpx.Response(200, json={"state": True, "data": {"count": len(items), "list": items}})
+
+    whole.append({**whole[0], "id": "102"})
+    whole[:] = [ev for ev in whole if ev["id"] != "103"] + []
+    svc._client._transport = httpx.MockTransport(skipping)
+    assert [e["id"] for e in svc.life_events(103, now - 600)] == [104, 105]
+
+
+def test_failed_life_read_keeps_the_old_position(tmp_path: Path):
+    """全量同步時讀不到最新的事件：留著原本的位置，之後接著讀，不能歸零（歸零的話中間刪掉的就漏了）。"""
+    fake = Fake115()
+    sync = make(tmp_path, fake, delete_stale=True)
+    fake.event(LIFE_UPLOAD, 1)
+    sync.run(FULL)
+    before = sync.task_states()[0]["life_id"]
+    sync.p115.latest_life_event = lambda: (_ for _ in ()).throw(P115Error("連不上"))
+    sync.run(FULL)
+    assert before and sync.task_states()[0]["life_id"] == before

@@ -49,7 +49,7 @@ p115:
     full_interval: 168              # 每隔幾小時自動全量同步（查漏補缺）；0 = 不自動，168 = 每週
     min_size_mb: 0                  # 小於這個大小（MB）的影片不產生 strm
     download_metadata: true         # 一併下載 115 上的 nfo、海報、字幕
-    delete_stale: false             # 115 上刪掉或移出同步目錄的影片，本機的 strm 和刮削資料也跟著刪
+    delete_stale: false             # 115 上刪掉或移出同步目錄的影片，本機的 strm 和刮削資料也跟著刪；一次要刪很多時先在網頁上等你確認
     base_url: ''                    # strm 裡的伺服器網址，留空 = 自動使用開網頁時的網址
     include_name: false             # strm 網址後附上 ?/原檔名
     request_delay: 0.2              # 每列一個 115 目錄前等待的秒數

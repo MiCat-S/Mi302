@@ -66,7 +66,8 @@ async def offline_delete(request: Request, ctx: AuthContext = Depends(require_ad
 
 @router.post("/web/api/115/offline/retry")
 async def offline_retry(request: Request, ctx: AuthContext = Depends(require_admin)):
-    """重新加入失敗的任務：{hash, url, folder_id}。先刪掉那一筆失敗的紀錄（不動檔案），再用原來的連結加到原來的資料夾。"""
+    """重新下載失敗的任務：{hash, url, folder_id}。115 能直接重試就重試；不行就刪掉那一筆失敗的紀錄（不動檔案），
+    再用原來的連結加到原來的資料夾。"""
     st = state(request)
     body = await json_body(request)
     try:
@@ -254,7 +255,7 @@ def browse_115(request: Request, ctx: AuthContext = Depends(require_admin)):
         raise HTTPException(status_code=400, detail="尚未登入 115")
     path = "/" + (q(request, "path") or "/").strip("/")
     try:
-        entries = svc.list_dir(svc.dir_id(path))
+        entries = svc.list_dir(svc.dir_id(path), partial=True)
     except (P115Error, P115OpenError, httpx.HTTPError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     dirs = sorted((e["name"] for e in entries if e["is_dir"]), key=str.lower)

@@ -335,7 +335,7 @@ def test_open_while_throttled_drops_queue_for_an_hour(tmp_path: Path):
     assert _wait(lambda: prober.queue_size() == 0 and prober.on_demand_failed == 1)
     assert links == [] and not prober.enqueue(str(movie))  # 一小時內不再排
     prober._failed[str(movie)] -= 3601
-    app.state.p115.breaker.reset()
+    app.state.p115.breaker.tripped_at = None
     assert prober.enqueue(str(movie))
     assert _wait(lambda: prober.on_demand_done == 1)
 

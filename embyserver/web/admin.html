@@ -615,7 +615,7 @@ dialog.sheet{margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border-ra
             <label class="field"><span>每列一個 115 目錄前等待的秒數</span><input type="number" step="0.1" min="0" data-key="p115.strm.request_delay"><small>太快可能被 115 限制</small></label>
           </div>
           <label class="switch"><input type="checkbox" data-key="p115.strm.download_metadata" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">一併下載 115 上的 nfo、海報、字幕</span></label>
-          <label class="switch"><input type="checkbox" data-key="p115.strm.delete_stale" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">跟著刪<small>115 上刪掉或移出同步目錄的影片，本機的 strm 和刮削資料也跟著刪</small></span></label>
+          <label class="switch"><input type="checkbox" data-key="p115.strm.delete_stale" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">跟著刪<small>115 上刪掉或移出同步目錄的影片，本機的 strm 和刮削資料也跟著刪。一次要刪很多時先不刪，在上面的「同步」列出來等你確認</small></span></label>
           <label class="switch"><input type="checkbox" data-key="p115.strm.scan_after_sync" onchange="saveToggle(this)"><span class="track"></span><span class="lbl">同步完自動重新掃描媒體庫</span></label>
           <label class="field"><span>strm 裡的伺服器網址</span><input type="text" data-key="p115.strm.base_url" placeholder="例如 https://emby.example.com"><small>留空 = 自動使用你開這個網頁的網址。放在反向代理後面時填對外的網址。儲存後，現有的 strm 會在背景一起改成新網址（只改本機檔案，不連 115）。</small></label>
           <div class="row wrap gap6"><span class="hint grow">現在 strm 裡的網址：<code id="base"></code></span><button class="btn sm" onclick="rewriteStrm()">把現有 strm 改成這個網址</button></div>
@@ -1625,7 +1625,7 @@ function pipeNodes() {
   if (!p) acct = S.p115err ? node('115', '115 帳號', '#115/acct', 'bad', S.p115err) : node('115', '115 帳號', '#115/acct', 'wait', '讀取中…');
   else if (!p.logged_in) acct = node('115', '115 帳號', '#115/acct', 'todo', '還沒登入', '去登入');
   else if (p.cookie_info && !p.cookie_info.valid) acct = node('115', '115 帳號', '#115/acct', 'bad', '登入已失效，要重新掃碼', '重新登入');
-  else if (p.breaker?.tripped) acct = node('115', '115 帳號', '#115/acct', p.breaker.login_bad ? 'bad' : 'warn', p.breaker.message + (p.breaker.login_bad ? '' : '。播放不受影響'), p.breaker.login_bad ? '重新登入' : '');
+  else if (p.breaker?.tripped || p.breaker?.login_bad) acct = node('115', '115 帳號', '#115/acct', p.breaker.login_bad ? 'bad' : 'warn', p.breaker.message + (p.breaker.login_bad ? '' : '。播放不受影響'), p.breaker.login_bad ? '重新登入' : '');
   else {
     const sp = p.account?.space;
     acct = node('115', '115 帳號', '#115/acct', 'ok', ['已登入', p.account?.user_name, sp?.total ? `已用 ${Math.round(sp.used / sp.total * 100)}%` : ''].filter(Boolean).join('・'));
@@ -1635,6 +1635,7 @@ function pipeNodes() {
     : !sy.tasks.length ? node('sync', '同步', '#115/sync', 'todo', '還沒有同步任務', '新增任務')
     : r.running ? node('sync', '同步', '#115/sync', 'busy', `${kind}同步中…`)
     : !r.started ? node('sync', '同步', '#115/sync', 'todo', '還沒同步過', '去同步')
+    : sy.held?.length ? node('sync', '同步', '#115/sync', 'warn', `有 ${sy.held.reduce((t, h) => t + h.count, 0)} 個 strm 等你確認要不要刪`, '查看')
     : r.errors.length ? node('sync', '同步', '#115/sync', 'bad', `上次${kind}同步有 ${r.errors.length} 個錯誤`, '查看')
     : node('sync', '同步', '#115/sync', 'ok', `上次${kind}同步・${ago(r.finished)}${r.new_files ? `・新增 ${r.new_files}` : ''}`);
   const m = mp?.result;
@@ -2270,8 +2271,10 @@ function renderAccount() {
     renderPipe();
     return;
   }
-  // 115 限流或登入失效：背景同步暫停，播放照常
-  const brk = s.breaker?.tripped ? `<p class="notice ${s.breaker.login_bad ? 'bad' : 'warn'} mb12">${esc(s.breaker.message)}${s.breaker.login_bad ? '' : '。播放不受影響。'}</p>` : '';
+  // 115 限流：背景同步暫停，播放照常。登入失效：授權了開放平台的先用它撐著，只有要用掃碼登入的功能停下
+  const b = s.breaker || {};
+  const more = !b.login_bad ? '。播放不受影響。' : b.tripped ? '' : '。開放平台還能用：播放和補抓新片照常；115 上的刪除、搬移要等重新掃碼後才會跟著變，在這裡刪 115 的檔案、轉存、秒傳也要先重新掃碼。';
+  const brk = b.tripped || b.login_bad ? `<p class="notice ${b.login_bad ? 'bad' : 'warn'} mb12">${esc(b.message + more)}</p>` : '';
   const head = a ? accountHead(a) : '';
   $('acct').innerHTML = brk + head + accountKv(s) + accountDevices(c);
   renderPipe();
@@ -2380,12 +2383,33 @@ async function syncStrm(mode) {
   toast(r.started ? (mode === 'incremental' ? '開始增量同步' : '開始全量同步') : '已經在同步中');
   syncWatch = r.result.started; pollSync(false);
 }
+// 115 上找不到了、但一次太多所以先沒刪的 strm：一個同步任務一塊，看過再決定
+function heldHtml(s) {
+  return (s.held || []).map(h => {
+    const where = h.folders.map(f => `<li class="brk">${esc(f.path || '（最上層）')}・${f.count} 個</li>`).join('');
+    const listed = h.folders.reduce((t, f) => t + f.count, 0);
+    return `<div class="notice warn stack mb12"><div><b>${h.count} 個 strm 等你確認要不要刪</b>
+      <p class="mt4">${esc(h.remote)}：本機 ${h.total} 個 strm 裡，有 ${h.count} 個在 115 上找不到對應的影片了。先留著沒動，你確認過才刪。</p>
+      ${h.unknown > 20 ? `<p class="mt4">其中 ${h.unknown} 個不是從這個 115 目錄同步來的：先看看上面同步任務的「115 目錄」是不是填錯了。</p>` : ''}</div>
+      ${where ? `<details class="more"><summary>在哪些資料夾</summary><ul class="in">${where}${listed < h.count ? `<li>其他資料夾還有 ${h.count - listed} 個</li>` : ''}</ul></details>` : ''}
+      <div class="row wrap"><button class="btn sm danger" data-act="heldConfirm" data-id="${esc(h.id)}" data-n="${h.count}"${s.result.running ? ' disabled' : ''}>確認刪除…</button>
+      <span class="hint grow">不該刪的話不用管它：把 115 上的檔案放回去，或改對同步任務，再全量同步一次就會消失。</span></div></div>`;
+  }).join('');
+}
+ACTS.heldConfirm = async el => {
+  if (!await ask({title: `刪除這 ${el.dataset.n} 個 strm？`, ok: '刪除', danger: true,
+    text: '會先全量同步這個任務、到 115 上重新比對一次，還是找不到的才刪（這段時間 115 上另外少掉的幾個也照「跟著刪」處理，所以數字可能多一點）。本機的 strm 和同名的 nfo、海報會刪掉，媒體庫裡的項目和觀看紀錄也跟著拿掉；115 上的檔案不受影響。'})) return;
+  let r;
+  try { r = await api('/p115/strm/held/confirm', {method: 'POST', body: JSON.stringify({id: el.dataset.id})}); }
+  catch (e) { toast(e.message, 'bad'); pollSync(false); return; }
+  toast('開始重新比對，確認找不到的才刪'); syncWatch = r.result.started; pollSync(false);
+};
 function syncHtml(s) {
   const r = s.result;
   if (!s.tasks.length) return emptyState('還沒有同步任務', '到「115 網盤」的「同步」新增「115 目錄 → 本機資料夾」。', '#115/sync', '新增任務');
   if (!r.started) return '<p class="hint">還沒同步過。按「增量同步」開始，第一次會自動先跑全量。</p>';
   const kind = r.mode === 'incremental' ? '增量' : '全量';
-  let h = '<div class="row wrap mb12">';
+  let h = heldHtml(s) + '<div class="row wrap mb12">';
   if (r.running) h += `<span class="pill accent"><span class="spin"></span>${kind}同步中</span><button class="btn sm ghost danger" data-act="stopJob" data-job="sync">停止</button>`;
   else h += `<span class="pill ${r.errors.length || r.stopped ? 'warn' : 'ok'}">${r.stopped ? '已停止' : r.errors.length ? '有錯誤' : '完成'}</span><span class="hint">上次${kind}同步・${ago(r.finished)}（${fmtTime(r.finished)}）</span>`;
   h += '</div><div class="chips">';
@@ -3883,9 +3907,9 @@ ACTS.olDel = async el => {
   toast(files ? '已刪除任務和下載好的檔案' : '已刪除任務'); loadOffline();
 };
 ACTS.olRetry = async el => {
-  // 115 上同一個連結的失敗紀錄還在時會說「任務已存在」，所以先刪掉那一筆紀錄（不動檔案）再加
+  // 115 不能直接重試的，要先刪掉那一筆失敗的紀錄（不動檔案）再加，不然會說「任務已存在」
   if (!await ask({title: `重新加入「${el.dataset.name}」？`,
-    text: '會先刪掉這一筆失敗的任務紀錄（不動 115 上的檔案），再用原來的連結加回原來的資料夾。', ok: '重新加入'})) return;
+    text: '請 115 再下載一次。115 不能直接重試的話，會刪掉這一筆失敗的任務紀錄（不動 115 上的檔案），再用原來的連結加回原來的資料夾。', ok: '重新加入'})) return;
   let r;
   try { r = await api('/web/api/115/offline/retry', {method: 'POST', body: JSON.stringify({hash: el.dataset.hash, url: el.dataset.url, folder_id: el.dataset.folder})}); }
   catch (e) { toast(e.message, 'bad'); loadOffline(); return; }

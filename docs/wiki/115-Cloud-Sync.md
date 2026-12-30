@@ -198,6 +198,7 @@ The sync result lists these tasks after "switched to full sync" (已改跑全量
 - The full interval counts from the last full sync of the task that has gone longest without one. That time is stored in the database, so restarting does not reset it. A task must have synced once before scheduled full syncs start.
 - When both are due, only the full sync runs, for all tasks.
 - Nothing runs while 115 is not logged in, there are no tasks, or the circuit breaker is open.
+- When the QR-code login (cookie) has expired and only the open platform still works, scheduled full syncs wait until you scan again: the directory tree cannot be exported, and listing folder by folder is easily rate-limited. Scheduled incremental syncs keep running.
 
 ### Command line
 
@@ -224,6 +225,7 @@ The **Sync** card (also on the Overview tab) shows the last sync:
 - Status: done (完成) or with errors (有錯誤), incremental or full, and how long ago.
 - Counters: life events (生活事件) and moved (搬移), for incremental only; new files (新檔案), updated (更新), unchanged (未變), metadata (中繼資料), deleted (刪除).
 - Notes, for example a switch to full sync, a fallback to folder-by-folder listing, or deletions skipped for safety.
+- "N strm files are waiting for you to confirm deletion" (N 個 strm 等你確認要不要刪), only when one sync would delete many files. See [Large deletions ask first](#large-deletions-ask-first).
 - Errors: the first 5, the rest are in the [log](Logs-and-FAQ). An error in one task does not stop the others.
 
 ## After a sync
@@ -245,14 +247,28 @@ What gets deleted:
 
 Files with any other extension are never touched.
 
-Incremental sync deletes based on events: deletion, moving out of the synced folder, or renaming to a name that is not a video. Full sync deletes local strm files that 115 no longer lists.
+Incremental sync deletes based on events: deletion, moving out of the synced folder, or renaming to a name that is not a video. Full sync deletes local strm files that 115 no longer lists. Videos renamed on 115, or moved elsewhere inside the synced folder, do not count: their strm files move along with nfo files and posters, and the library items keep their watch history.
 
 To avoid deleting by mistake, full sync skips deletion in these cases and says so in the sync result:
 
 - Some folders' paths could not be resolved, so some files have an unknown location.
-- 115 listed no videos at all while the local folder has videos. Usually the 115 folder is wrong, or 115 returned an incomplete answer.
+- While listing folder by folder, 115 returned a folder incompletely: fewer items than the total 115 itself reports, or a total that changed halfway, and again on a second try. New files still get their strm; nothing is deleted this time.
 - Videos in the tree but missing from 115's listing keep their strm files. They are only deleted when a later full sync finds them in neither.
-- More than 100 strm files to delete are unknown to the sync records (they did not come from this 115 folder) and they are more than half of the local strm files: most likely the task's 115 folder was changed to another folder that also has videos, so these are kept. Files really deleted on 115 are in the sync records and are still deleted. If the folder is right, delete those local strm files yourself.
+
+### Large deletions ask first
+
+If the task's 115 folder is wrong, or a whole folder was deleted or moved away on 115 by mistake, following the deletion would wipe much of the local library along with its watch history. So when one sync task would delete too many strm files at once, nothing is deleted yet. This applies to full and incremental sync:
+
+- more than 100 files; or
+- more than 20 files that are also more than half of the task's local strm files; or
+- a full sync in which 115 listed no videos at all.
+
+The **Sync** card and the Overview tab then show how many strm files are waiting, with the folders they are in:
+
+- **Confirm deletion…** (確認刪除…): Mi302 first runs a full sync of that task and compares with 115 again; only files on the list that are still missing are deleted. Files that are back on 115 are kept, and another large batch that disappeared after you read the list is asked about separately, while a few more are simply followed as usual. Files on 115 are not touched.
+- **They should not be deleted**: nothing to press. Put the files back on 115 or correct the task's 115 folder, then run a full sync; the notice disappears.
+
+Files on the list are never deleted on their own, not even after Mi302 restarts. Meanwhile moves, renames and new files are handled as usual, and small deletions of other videos are still followed. When it says some files did not come from this 115 folder, the 115 folder is probably wrong, or the same local folder holds strm files made by another tool (those stay, and do not stop other deletions from being followed).
 
 When 115 returns an error or rate-limits the request, the whole task fails instead of being treated as an empty folder.
 
@@ -273,7 +289,7 @@ Deleting a sync task never deletes the strm files it created, whether this optio
 - **Saved inside a sync folder**: once downloaded, the next incremental sync creates the strm files and adds them to the library (and sends them to MoviePilot for scraping if that is on).
 - **Saved elsewhere**: use **Organise…** (整理…) in Browse 115 to let MoviePilot move them into the library.
 - **Delete…** (刪除…) removes only the task record; the downloaded files stay on 115. To delete the files as well, type 刪檔案 ("delete files") in the confirmation.
-- **Add again** (重新加入), on failed tasks, first removes that failed record (not the files; otherwise 115 says the task already exists) and then adds the original link again to the original folder.
+- **Add again** (重新加入), on failed tasks: with the QR-code login, Mi302 first asks 115 to retry that task directly. If that fails, or with the open platform, it removes the failed record (not the files; otherwise 115 says the task already exists) and adds the original link again to the original folder.
 - **Clear finished** (清除已完成) and **Clear failed** (清除失敗的) remove those task records in one go without touching files.
 
 With [115 open platform](#115-open-platform-advanced) authorisation its cloud-download API is used; otherwise the QR-code login cookie. The cookie path uses the 115 mobile app's interface, which has no official documentation, so it fails when 115 changes it; the error message is shown as is.
@@ -552,6 +568,8 @@ The **Empty folders** card (空資料夾) on the **Tools** tab (整理) finds fo
 ## Circuit breaker
 
 115's firewall is sensitive: sending more requests after being rate-limited only extends the block. So when 115 rate-limits Mi302 or the login becomes invalid, Mi302 pauses background work: sync and media-info probing.
+
+An invalid login only affects the QR-code login (cookie). If you also [authorised the open platform](#115-open-platform-advanced), background work goes on: new files are still picked up by modification time and media info is still probed. Deletions, moves and renames on 115 are followed only after you scan again, and deleting files on 115 from Mi302, transferring shares, rapid upload and finding empty folders also need a new scan first. Rate limiting concerns the whole account and stops everything, open platform or not.
 
 | | Rate limiting | Login invalid |
 | --- | --- | --- |

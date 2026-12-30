@@ -18,6 +18,7 @@ import httpx
 
 from .db import Database
 from .http_util import GuardedClient, header_value
+from .p115_common import ListTally, P115NotFound, error_code, state_ok
 
 log = logging.getLogger(__name__)
 
@@ -33,8 +34,10 @@ REFRESH_LEAD = 300  # 過期前 5 分鐘續期
 
 # access_token 失效，刷新後重試
 AUTH_EXPIRED_CODES = {40140124, 40140125, 40140126}
-# refresh_token 失效，需要重新掃碼
-REFRESH_DEAD_CODE = 40140116
+# refresh_token 失效（解除授權、過期、驗證失敗…），需要重新掃碼。40140117（刷新太頻繁）、40140118、40140121（刷新失敗）
+# 是暫時的，不在裡面：授權留著，之後再試
+REFRESH_DEAD_CODES = {40140116, 40140119, 40140120, 40140137}
+NOT_AUTHORIZED_CODE = 40140116
 
 
 class P115OpenError(Exception):
@@ -43,16 +46,8 @@ class P115OpenError(Exception):
         self.code = code
 
 
-def _state_ok(value) -> bool:
-    if value is None:
-        return True
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value == 1
-    if isinstance(value, str):
-        return value.strip().lower() in ("true", "1")
-    return False
+class P115OpenAuthError(P115OpenError):
+    """沒授權，或 token 續期不成（包括暫時的：太頻繁、連不上）。和要做的事（例如哪個 pickcode）無關。"""
 
 
 def _pkce_pair() -> tuple[str, str]:
@@ -78,6 +73,25 @@ def parse_download_url(data) -> Optional[str]:
     return None
 
 
+def _token(app_id: str, data: dict, old_refresh: str = "") -> dict:
+    """授權、續期的回應整理成存起來的 token；續期時沒給新的 refresh_token 就沿用舊的。"""
+    return {
+        "app_id": app_id,
+        "access_token": data["access_token"],
+        "refresh_token": data.get("refresh_token") or old_refresh,
+        "expires_at": int(time.time()) + int(data.get("expires_in") or 7200),
+    }
+
+
+def _page(body: dict) -> Tuple[List[dict], object]:
+    """列檔案的一頁：(項目, 總數)。部分回應把清單包在 data.list。"""
+    items, count = body.get("data"), body.get("count")
+    if isinstance(items, dict):
+        count = items.get("count", count)
+        items = items.get("list")
+    return items or [], count
+
+
 class P115OpenClient:
     def __init__(self, db: Database, app_id: str = "", timeout: float = 15.0, transport=None):
         self.db = db
@@ -85,6 +99,7 @@ class P115OpenClient:
         self._client = GuardedClient(P115OpenError, timeout=timeout, transport=transport)
         self._sessions: Dict[str, tuple[str, str]] = {}  # uid -> (app_id, verifier)
         self._refresh_lock = threading.Lock()
+        self._token_lock = threading.Lock()  # 比對、寫入存著的 token：續期途中可能重新掃碼或取消授權
 
     def set_timeout(self, seconds: float) -> None:
         self._client.timeout = seconds  # 之後的請求就用新的逾時
@@ -115,42 +130,59 @@ class P115OpenClient:
         }
 
     def logout(self) -> None:
-        self._save(None)
+        with self._token_lock:
+            self._save(None)
 
-    def _store_token(self, app_id: str, data: dict, old_refresh: str = "") -> dict:
-        token = {
-            "app_id": app_id,
-            "access_token": data["access_token"],
-            "refresh_token": data.get("refresh_token") or old_refresh,
-            "expires_at": int(time.time()) + int(data.get("expires_in") or 7200),
-        }
-        self._save(token)
-        return token
+    def _store_token(self, app_id: str, data: dict) -> None:
+        with self._token_lock:
+            self._save(_token(app_id, data))
 
-    def access_token(self, force_refresh: bool = False) -> str:
-        token = self._load()
-        if not token or not token.get("refresh_token"):
-            raise P115OpenError("尚未授權 115 開放平台", REFRESH_DEAD_CODE)
-        if not force_refresh and token.get("access_token") and token["expires_at"] - REFRESH_LEAD > time.time():
+    def _replace_token(self, old: dict, new: Optional[dict]) -> bool:
+        """續期的結果：存著的還是續期前那一份才換。等 115 回應時重新掃碼或取消授權了的，照使用者的，不蓋掉。"""
+        with self._token_lock:
+            if (self._load() or {}).get("refresh_token") != old["refresh_token"]:
+                return False
+            self._save(new)
+            return True
+
+    def access_token(self, rejected: str = "") -> str:
+        """現在能用的 access_token，快過期就先續期。
+
+        rejected 是剛被 115 退回的那個：存著的還是它才續期；等鎖的時候別的執行緒已經換過新的，就直接用新的
+        （refresh_token 用一次就作廢，兩個執行緒各續一次，後面那次會失敗）。
+        """
+
+        def usable(token: dict) -> bool:
+            return (bool(token.get("access_token")) and token["access_token"] != rejected
+                    and (token.get("expires_at") or 0) - REFRESH_LEAD > time.time())
+
+        def current() -> dict:
+            token = self._load()
+            if not token or not token.get("refresh_token"):
+                raise P115OpenAuthError("尚未授權 115 開放平台", NOT_AUTHORIZED_CODE)
+            return token
+
+        token = current()
+        if usable(token):
             return token["access_token"]
         with self._refresh_lock:
-            # 等鎖期間可能已被其他執行緒刷新
-            latest = self._load() or token
-            if not force_refresh and latest.get("expires_at", 0) - REFRESH_LEAD > time.time():
-                return latest["access_token"]
-            if force_refresh and latest.get("access_token") != token.get("access_token"):
+            latest = current()
+            if usable(latest):
                 return latest["access_token"]
             try:
                 data = self._post_form(REFRESH_TOKEN, {"refresh_token": latest["refresh_token"]})
             except P115OpenError as exc:
-                if exc.code == REFRESH_DEAD_CODE:
-                    self._save(None)
-                    raise P115OpenError("開放平台授權已失效，請重新掃碼", exc.code) from exc
-                raise
+                if exc.code in REFRESH_DEAD_CODES:
+                    self._replace_token(latest, None)
+                    raise P115OpenAuthError("開放平台授權已失效，請重新掃碼", exc.code) from exc
+                raise P115OpenAuthError(f"開放平台 token 續期失敗：{exc}", exc.code) from exc
             if not data.get("access_token"):
-                raise P115OpenError("刷新 token 失敗：回應沒有 access_token")
+                raise P115OpenAuthError("開放平台 token 續期失敗：回應沒有 access_token")
+            renewed = _token(latest.get("app_id", ""), data, latest["refresh_token"])
+            if not self._replace_token(latest, renewed):
+                return current()["access_token"]  # 剛重新掃碼的用新的；取消授權了丟「尚未授權」
             log.info("115 開放平台 token 已續期")
-            return self._store_token(latest.get("app_id", ""), data, latest["refresh_token"])["access_token"]
+            return renewed["access_token"]
 
     # ---------------- HTTP ----------------
 
@@ -161,8 +193,8 @@ class P115OpenClient:
             body = resp.json()
         except ValueError as exc:
             raise P115OpenError(f"115 開放平台回應不是 JSON：HTTP {resp.status_code}") from exc
-        if not _state_ok(body.get("state")):
-            raise P115OpenError(body.get("message") or body.get("error") or "未知錯誤", int(body.get("code") or 0))
+        if not state_ok(body.get("state")):
+            raise P115OpenError(body.get("message") or body.get("error") or "未知錯誤", error_code(body))
         return body
 
     def _post_form(self, url: str, form: dict) -> dict:
@@ -170,7 +202,7 @@ class P115OpenClient:
         return self._envelope(resp).get("data") or {}
 
     def _call(self, method: str, path: str, params=None, form=None, user_agent: str = "") -> dict:
-        """呼叫開放平台 API。access_token 過期時強制刷新、再送一次；第二次還失敗就丟出去。"""
+        """呼叫開放平台 API。access_token 被退回時換一個、再送一次；第二次還失敗就丟出去。"""
 
         def send(token: str) -> dict:
             resp = self._client.request(
@@ -188,7 +220,7 @@ class P115OpenClient:
         except P115OpenError as exc:
             if exc.code not in AUTH_EXPIRED_CODES:
                 raise
-        return send(self.access_token(force_refresh=True))
+        return send(self.access_token(rejected=token))
 
     # ---------------- 掃碼授權 ----------------
 
@@ -271,21 +303,17 @@ class P115OpenClient:
         return ancestor_chain(body.get("path"), cid)
 
     def iter_changed_files(self, cid: int, since: float) -> Iterator[dict]:
-        offset = 0
+        tally = ListTally()
         while True:
             body = self._call(
                 "GET", "/open/ufile/files",
                 params={
                     "cid": cid, "cur": 0, "show_dir": 0, "o": "user_utime", "asc": 0,
-                    "custom_order": 2, "limit": 1000, "offset": offset,
+                    "custom_order": 2, "limit": 1000, "offset": tally.offset,
                 },
             )
-            items = body.get("data")
-            count = body.get("count")
-            if isinstance(items, dict):
-                count = items.get("count", count)
-                items = items.get("list")
-            items = items or []
+            items, count = _page(body)
+            more = tally.page((info.get("fid") or info.get("file_id") for info in items), count)
             newer = 0
             for info in items:
                 if str(info.get("fc", info.get("file_category", "1"))) == "0":
@@ -303,9 +331,10 @@ class P115OpenClient:
                     "mtime": mtime,
                     "sha1": str(info.get("sha1") or info.get("sha") or "").upper(),
                 }
-            offset += len(items)
-            if not items or not newer or offset >= int(count or 0):
-                return
+            if not more or since > 0 and not newer:
+                break
+        if since <= 0:
+            tally.check(cid)
 
     def recycle_bin(self, offset: int, limit: int) -> dict:
         """回收站的一頁（原始回應，p115.parse_recycle_bin 解析）。"""
@@ -317,23 +346,16 @@ class P115OpenClient:
 
     def list_dir(self, cid: int) -> List[dict]:
         out: List[dict] = []
-        offset = 0
+        tally = ListTally()
         while True:
             body = self._call(
                 "GET", "/open/ufile/files",
-                params={"cid": cid, "limit": 1000, "offset": offset, "show_dir": 1, "cur": 1},
+                params={"cid": cid, "limit": 1000, "offset": tally.offset, "show_dir": 1, "cur": 1},
             )
-            items = body.get("data")
-            count = body.get("count")
-            if isinstance(items, dict):  # 部分回應把清單包在 data.list
-                count = items.get("count", count)
-                items = items.get("list")
-            items = items or []
+            items, count = _page(body)
             # cid 失效時 115 會靜默回傳根目錄
             path = body.get("path") or []
             if cid != 0 and path and str(path[-1].get("cid", cid)) != str(cid):
-                from .p115 import P115NotFound  # 和 cookie 通道丟同一種錯，同步才知道是「已刪掉」而不是失敗
-
                 raise P115NotFound(f"115 目錄不存在：{cid}")
             for info in items:
                 is_dir = str(info.get("fc", info.get("file_category", "1"))) == "0"
@@ -347,7 +369,7 @@ class P115OpenClient:
                         "mtime": int(info.get("upt") or info.get("te") or 0),
                     }
                 )
-            offset += len(items)
-            if not items or offset >= int(count or 0):
+            if not tally.page((info.get("fid") or info.get("file_id") for info in items), count):
                 break
+        tally.check(cid, out)
         return out

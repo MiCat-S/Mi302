@@ -188,7 +188,7 @@ class RapidUploader:
         cached = self._info
         if cached and cached[0] == cookies and time.time() - cached[2] < INFO_TTL:
             return cached[1]
-        self.p115.breaker.check()
+        self.p115.breaker.check_cookie()
         body = self.p115._api_json(self.p115._client.get(UPLOAD_INFO_API, headers=self.p115._cookie_headers()))
         userkey, user_id = str(body.get("userkey") or ""), _int(body.get("user_id"))
         if not body.get("state", True) or not userkey or not user_id:
@@ -202,7 +202,7 @@ class RapidUploader:
     def _init(self, payload: dict, version: str) -> dict:
         """送一次上傳初始化。make_upload_payload 會在傳進去的 dict 加 t、sig、token，所以每次給它一份新的。"""
         p115 = self.p115
-        p115.breaker.check()
+        p115.breaker.check_cookie()
         kw = p115cipher.make_upload_payload(dict(payload))
         resp = p115._client.post(UPLOAD_INIT_API, params=kw["params"], content=kw["data"], headers={
             "Cookie": p115.cookies, "User-Agent": f"Mozilla/5.0 115Browser/{version}",
@@ -318,7 +318,7 @@ class RapidUploader:
             raise RapidError("還沒設定 MoviePilot，「整理到」只能選先不整理")
         if self.job.running:  # 先擋一次，免得白問 115
             raise RapidError("已經在秒傳了，等它做完")
-        if self.p115.breaker.tripped:
+        if self.p115.breaker.cookie_blocked:
             raise RapidError(self.p115.breaker.message())
         try:
             cid = self.p115.dir_id(folder)
@@ -377,7 +377,7 @@ class RapidUploader:
 
     def _gap(self) -> None:
         """每個 115 請求之前：熔斷中丟 P115Throttled；和上一次至少隔 pace 秒（限流剛恢復時放慢），程式要結束就不等了。"""
-        self.p115.breaker.check()
+        self.p115.breaker.check_cookie()
         wait = self._last + self.pace * self.p115.breaker.slowdown() - time.monotonic()
         if wait > 0:
             self.workers.stop.wait(wait)

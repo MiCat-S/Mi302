@@ -19,7 +19,7 @@ from . import deletelog
 from .db import Database
 from .filetypes import VIDEO_EXTS
 from .mediainfo import MediaInfoStore
-from .p115 import P115Error, P115Service
+from .p115 import P115Error, P115Incomplete, P115Service
 from .scanner import STANDARD_EPISODE, episode_match, parse_episode
 from .strm_sync import outer_roots, remote_root, task_key
 from .textutil import simplified
@@ -438,17 +438,20 @@ class DupeFinder:
             self.p115.breaker.check()
             job.current = root
             cid = self.p115.dir_id(root)
-            for info in self.p115.iter_changed_files(cid, 0):  # since = 0：全部
-                self.workers.check()
-                job.listed += 1
-                if Path(info["name"]).suffix.lower() not in VIDEO_EXTS:
-                    continue
-                if (info.get("size") or 0) >= BIG_FLOOR:
-                    big.append(info)
-                if not info.get("sha1"):
-                    without_sha1 += 1
-                    continue
-                files[info["id"]] = info
+            try:
+                for info in self.p115.iter_changed_files(cid, 0):  # since = 0：全部
+                    self.workers.check()
+                    job.listed += 1
+                    if Path(info["name"]).suffix.lower() not in VIDEO_EXTS:
+                        continue
+                    if (info.get("size") or 0) >= BIG_FLOOR:
+                        big.append(info)
+                    if not info.get("sha1"):
+                        without_sha1 += 1
+                        continue
+                    files[info["id"]] = info
+            except P115Incomplete as exc:
+                job.errors.append(f"{root}：{exc}，清單可能少了幾個；刪之前會再到 115 上確認一次")
         return files, big, without_sha1
 
     def _big_rows(self, infos: List[dict], folders: Dict[int, Optional[str]]) -> List[tuple]:
@@ -836,23 +839,31 @@ class DupeFinder:
         - 要刪的檔案已經不在了：不用刪，從清單拿掉；
         - 重複的（完全相同、不同版本）：同一組裡不刪的那幾份，115 上至少還有一份（完全相同的還要 SHA1 沒變），
           不然刪下去這部片就一份都不剩；大檔案本來就不必留一份，只確認它還在。
-        不能刪的寫進 job.errors。115 列不出來丟 P115Error（呼叫的人一個都不刪）。
+        不能刪的寫進 job.errors。115 列不出來丟 P115Error（呼叫的人一個都不刪）；沒列完整時，沒列到的不能當成已經不在，不動它。
         回傳 (還能刪的, 已經不在 115 上的那些在本機刪掉的 strm：要重新掃描)。"""
         meta = json.loads(self.db.get_meta(SCAN_META_KEY) or "{}")
         live: Dict[int, Tuple[str, int]] = {}  # 115 上現在有的影片：id → (SHA1, 大小)
+        complete = True
         for root in meta.get("roots") or self.default_roots():
             self.p115.breaker.check()
             cid = self.p115.dir_id(root)
-            for info in self.p115.iter_changed_files(cid, 0):
-                self.workers.check()
-                live[info["id"]] = (info.get("sha1") or "", info.get("size") or 0)
+            try:
+                for info in self.p115.iter_changed_files(cid, 0):
+                    self.workers.check()
+                    live[info["id"]] = (info.get("sha1") or "", info.get("size") or 0)
+            except P115Incomplete as exc:
+                complete = False
+                log.warning("刪重複前確認：%s：%s", root, exc)
         planned = {r["file_id"] for r in plan}
         ok: List[dict] = []
         gone: List[dict] = []
-        kept = 0
+        kept = unlisted = 0
         for r in plan:
             if r["file_id"] not in live:
-                gone.append(r)
+                if complete:
+                    gone.append(r)
+                else:
+                    unlisted += 1
                 continue
             if r.get("kind") == "versions":
                 others = self.db.query("SELECT file_id, sha1, size FROM dup_versions WHERE grp=?", (r["grp"],))
@@ -870,6 +881,8 @@ class DupeFinder:
                 job.errors.append(f"{r['name']}：115 上已經沒有同一組裡要保留的那份（清單過期了），這個沒刪；請重新找重複")
         if kept > 20:
             job.errors.append(f"另外還有 {kept - 20} 個也因為要保留的那份不在了而沒刪")
+        if unlisted:
+            job.errors.append(f"115 這次沒把清單列完整，有 {unlisted} 個沒列到，不確定還在不在，沒刪；過一陣子再刪一次")
         removed: List[str] = []
         if gone:  # 已經不在 115 上的：本機的 strm、清單照「已刪除」處理，但不記進刪除紀錄
             removed = self.strm_sync.remove_local([r["file_id"] for r in gone])

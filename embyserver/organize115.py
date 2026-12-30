@@ -1374,7 +1374,7 @@ class Organizer:
                 if job.stopping or self._stop.is_set():
                     job.stopped = job.stopping
                     break
-                if self.reorg.p115.breaker.tripped:  # 不然每一個都會報誤導的「資料夾已經不在原本的位置」
+                if self.reorg.p115.breaker.cookie_blocked:  # 不然每一個都會報誤導的「資料夾已經不在原本的位置」
                     job.errors.append(f"{self.reorg.p115.breaker.message()}，還有 {job.total - job.done - job.failed} 個沒刪")
                     break
                 name = unit_id

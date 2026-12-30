@@ -1,5 +1,6 @@
 """115 熔斷：被限流或登入失效時停下背景工作，播放照常。"""
 
+import json
 import time
 from pathlib import Path
 
@@ -7,10 +8,11 @@ import httpx
 import pytest
 
 from embyserver.db import Database
-from embyserver.p115 import P115Error, P115Service, P115Throttled
-from embyserver.strm_sync import FULL
+from embyserver.p115 import BREAKER_META_KEY, LIFE_DELETE, LIFE_UPLOAD, P115Error, P115Service, P115Throttled
+from embyserver.p115_open import TOKEN_META_KEY
+from embyserver.strm_sync import FULL, INCREMENTAL
 
-from fakes import Fake115, make
+from fakes import T0, Fake115, make
 
 
 def service(handler) -> P115Service:
@@ -56,6 +58,15 @@ def test_login_invalid_stays_until_new_cookie():
     assert "重新掃碼" in svc.breaker.status()["message"]
     svc.set_cookies("UID=2")
     assert not svc.breaker.tripped
+
+
+def test_new_login_does_not_end_the_cooldown():
+    """限流的冷卻期中重新掃碼：登入失效解除，45 分鐘照算（重新登入不會讓 115 早點放行）。"""
+    svc = service(lambda r: httpx.Response(405))
+    svc.breaker.trip("HTTP 405")
+    svc.breaker.trip("登录超时", login=True)
+    svc.set_cookies("UID=2")
+    assert svc.breaker.tripped and not svc.breaker.login_bad and "限流" in svc.breaker.message()
 
 
 def test_playback_link_is_not_blocked():
@@ -129,7 +140,7 @@ def test_error_reply_with_empty_data_is_not_an_empty_listing(tmp_path: Path):
     assert strm.exists() and sync.p115.breaker.login_bad
 
     # 一般錯誤（不是限流、不是登入）帶著 data: [] 也一樣是錯誤
-    sync.p115.breaker.reset()
+    sync.p115.breaker.login_renewed()
 
     def broken(request):
         if request.url.path == "/files" and request.url.params.get("cur") == "1":
@@ -235,3 +246,84 @@ def test_self_pointing_strm_fails_fast_when_115_fails(tmp_path: Path):
     other.write_text(f"http://nas.local:3000/api/v1/plugin/p115strmhelper/redirect_url?pickcode={'a' * 17}")
     item["path"] = str(other)
     assert rd.final_url(item, {"host": "mi302.local:8096", "user-agent": "Infuse"}).startswith("http://nas.local:3000/")
+
+
+def with_open(sync, fake) -> list:
+    """授權開放平台；它的請求照假 115 的檔案回。回傳開放平台收到的請求路徑。"""
+    sync.p115.db.set_meta(TOKEN_META_KEY, json.dumps({"access_token": "at", "refresh_token": "rt", "app_id": "a",
+                                                     "expires_at": time.time() + 7200}))
+    calls = []
+
+    def handler(request):
+        if request.url.host != "proapi.115.com":
+            return fake.handler(request)
+        calls.append(request.url.path)
+        if request.url.path == "/open/folder/get_info":
+            return httpx.Response(200, json={"state": True, "data": {"file_id": "100"}})
+        body = fake.handler(httpx.Request("GET", request.url.copy_with(host="webapi.115.com", path="/files"))).json()
+        body["data"] = [{"fid": i["fid"], "pid": i["cid"], "fn": i["n"], "fc": "1", "pc": i["pc"], "fs": i["s"], "upt": i["te"]}
+                        if "fid" in i else {"fid": i["cid"], "fn": i["n"], "fc": "0"} for i in body["data"]]
+        return httpx.Response(200, json=body)
+
+    for client in (sync.p115._client, sync.p115.open._client):
+        client._transport = httpx.MockTransport(handler)
+    return calls
+
+
+def test_dead_cookie_does_not_stop_the_open_platform(tmp_path: Path):
+    """cookie 失效、開放平台還能用：增量同步照樣補抓新檔案，只有要用 cookie 的停下；重新登入後刪除再跟上。"""
+    fake = Fake115()
+    sync = make(tmp_path, fake, delete_stale=True)
+    fake.event(LIFE_UPLOAD, 1)
+    sync.run(FULL)
+    svc, calls = sync.p115, with_open(sync, fake)
+    svc.breaker.trip("990001 登录超时", login=True)
+    fake.calls.clear()
+    fake.files.append({"fid": 5, "cid": 101, "n": "New (2020).mkv", "pc": "n" * 17, "s": 900_000_000, "te": T0 + 9999})
+    fake.event(LIFE_DELETE, 2)
+    fake.files = [f for f in fake.files if f["fid"] != 2]
+    r = sync.run(INCREMENTAL)
+    media = tmp_path / "media"
+    assert (media / "電影" / "New (2020).strm").exists() and not r.errors and calls
+    assert any("cookie 失效" in n for n in r.notes) and r.events == 0 and (media / "劇集" / "Dark" / "Dark.S01E01.strm").exists()
+
+    status = svc.breaker.status()
+    assert not status["tripped"] and status["login_bad"] and "重新掃碼" in status["message"]
+    fake.calls.clear()
+    for cookie_only in (lambda: svc.export_tree(100, "/影視"), lambda: svc.delete_files([1]), lambda: svc.make_dir(0, "x")):
+        with pytest.raises(P115Throttled, match="重新掃碼"):
+            cookie_only()
+    assert fake.calls == []  # 一個請求都沒打
+    sync.cfg.full_interval = 1
+    assert not sync._full_due(time.time() + 999999)  # 不自動改成一個資料夾一個資料夾列
+    svc._client._transport = httpx.MockTransport(lambda request: pytest.fail("cookie 失效了，不該再用它"))
+    svc.open.list_dir = lambda cid: (_ for _ in ()).throw(httpx.ConnectError("x"))
+    with pytest.raises(P115Error, match="開放平台"):
+        svc.list_dir(100)
+
+    with_open(sync, fake)
+    svc.set_cookies("UID=2")
+    sync.run(INCREMENTAL)
+    assert not (media / "劇集" / "Dark" / "Dark.S01E01.strm").exists()
+
+
+def test_throttling_still_stops_everything_with_a_dead_cookie(tmp_path: Path):
+    fake = Fake115()
+    sync = make(tmp_path, fake)
+    with_open(sync, fake)
+    br = sync.p115.breaker
+    br.trip("登录超时", login=True)
+    br.trip("HTTP 405")
+    assert br.tripped and "限流" in br.message() and br.status()["until"]
+    br.tripped_at = time.time() - br.cooldown - 1
+    assert not br.tripped and br.login_bad and "登入失效" in br.message()  # 限流過了，cookie 還是失效
+    sync.p115.open.logout()
+    assert br.tripped  # 沒有開放平台可以用：照舊停下
+
+
+def test_old_saved_login_state_is_understood():
+    """舊版把登入失效和限流記在同一個時間、原因裡。"""
+    db = Database(":memory:")
+    db.set_meta(BREAKER_META_KEY, json.dumps({"tripped_at": time.time(), "reason": "登录超时", "login_bad": True}))
+    br = P115Service(db).breaker
+    assert br.login_bad and br.login_reason == "登录超时" and br.tripped_at is None and br.tripped

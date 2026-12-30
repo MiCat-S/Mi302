@@ -113,7 +113,7 @@ class WebDAV:
             hit = self._lists.get(cid)
         if hit and now - hit[0] < LIST_TTL:
             return hit[1]
-        entries = self.p115.list_dir(cid)
+        entries = self.p115.list_dir(cid, partial=True)
         with self._lock:
             self._lists = {k: v for k, v in self._lists.items() if now - v[0] < LIST_TTL}
             self._lists[cid] = (now, entries)

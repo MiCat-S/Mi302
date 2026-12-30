@@ -182,7 +182,7 @@ def test_start_checks_and_stop(tmp_path: Path):
     assert "115 限流" in share.job.shares[1]["message"]
     r = start([one()])
     assert r.status_code == 400 and "115 限流" in r.text
-    app.state.p115.breaker.reset()
+    app.state.p115.breaker.tripped_at = None
 
     # 沒預料到的錯：停下、寫進 error，停在中間的不留在「轉存中」「等待中」
     def broken(entry, *a):

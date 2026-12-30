@@ -211,6 +211,7 @@ Each module under `embyserver/`:
 | `moviepilot-plugin/` | MoviePilot V3 plugin **Mi302 Organizer** (`package.v3.json`, `plugins.v3/mi302organizer/`): works out names with MoviePilot's own rules (`naming.py`) and renames in bulk from Mi302's list with MoviePilot's 115 authorisation; see [MoviePilot](MoviePilot#mi302-organizer-plugin) |
 | `p115.py` | 115: QR-code login, direct links, directory listing, life events (115's activity log), circuit breaker |
 | `p115_open.py` | 115 open platform channel |
+| `p115_common.py` | Shared by both 115 channels: error types, checking that a listing is complete |
 | `probe_select.py` | Media info: picking titles to probe (filters, order) |
 | `people.py` | Cast and crew, Chinese names, Chinese genres |
 | `redirect.py` | Resolves the real URL behind a strm, path rules, redirect cache |

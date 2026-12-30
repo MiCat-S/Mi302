@@ -428,3 +428,28 @@ def test_big_files_are_deleted_only_when_picked(tmp_path: Path):
     assert db.one("SELECT played FROM user_data WHERE user_id=? AND item_id=?", (uid, kept))["played"] == 1
     assert [m["file_id"] for m in big()["items"]] == [13]
     assert c.get("/web/api/dupes/log", headers=h).json()[0]["name"] == "Dark.S01E01.2160p.HDR.mkv"
+
+
+def test_incomplete_listing_never_counts_as_gone(tmp_path: Path):
+    """刪之前重新列 115，115 卻沒列完整：沒列到的不能當成已經不在，把本機的 strm 刪掉。"""
+    app, fake, media, c, h = build_dupes(tmp_path)
+    c.post("/web/api/dupes/scan", json={"paths": ["/"]}, headers=h)
+    wait_dupes(app)
+    copy = media / "電影" / "Old Movie Copy" / "Old Movie (2001).strm"
+
+    def short(request):
+        resp = fake.handler(request)
+        if request.url.path != "/files" or request.url.params.get("cur") != "0":
+            return resp
+        body = resp.json()
+        return httpx.Response(200, json={**body, "data": [f for f in body["data"] if f["fid"] != 3]})
+
+    app.state.p115._client._transport = httpx.MockTransport(short)
+    before = list(fake.deleted)
+    c.post("/web/api/dupes/delete", json={"sha1": SHA_MOVIE, "size": 900_000_000}, headers=h)
+    job = wait_dupes(app)
+    assert copy.exists() and job.done == 0 and fake.deleted == before
+    assert any("沒把清單列完整" in e for e in job.errors)
+    # 找重複時沒列完整：照列到的找，說明清單可能少幾個
+    c.post("/web/api/dupes/scan", json={"paths": ["/"]}, headers=h)
+    assert any("可能少了幾個" in e for e in wait_dupes(app).errors)

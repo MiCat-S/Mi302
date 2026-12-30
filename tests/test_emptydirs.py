@@ -205,3 +205,20 @@ def test_scan_whole_drive_and_export_failures(tmp_path: Path):
     assert not job.errors and "導出目錄樹失敗" in job.notes[0]
     assert listings(fake) == []  # 不一層一層列
     assert c.get("/web/api/empty-dirs", headers=h).json()["count"] == 4  # 留著上次的結果
+
+
+def test_folder_listed_short_is_not_offered(tmp_path: Path):
+    """要整個列一遍的資料夾，115 沒列完整：沒列到的可能是影片，不列進「空資料夾」清單；其他的照常。"""
+    app, fake, media, c, h = build(tmp_path)
+
+    def short(request):
+        resp = fake.handler(request)
+        if request.url.path == "/files" and request.url.params.get("cid") == "106" and request.url.params.get("limit") != "1":
+            return httpx.Response(200, json={**resp.json(), "count": 9})
+        return resp
+
+    app.state.p115._client._transport = httpx.MockTransport(short)
+    c.post("/web/api/empty-dirs/scan", json={}, headers=h)
+    assert not wait_job(app).errors
+    paths = [r["path"] for r in app.state.db.query("SELECT path FROM empty_dirs ORDER BY path")]
+    assert paths == [p for p in EXPECTED if p != "/影視/劇集/Show"]
